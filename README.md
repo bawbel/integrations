@@ -65,13 +65,26 @@ jobs:
 | Input | Default | Description |
 |---|---|---|
 | `path` | `.` | Path to scan |
-| `fail-on-severity` | `high` | `critical` \| `high` \| `medium` \| `low` |
+| `fail-on-severity` | `high` | `critical` \| `high` \| `medium` \| `low` \| `none` |
 | `format` | `sarif` | `sarif` \| `json` \| `text` |
 | `recursive` | `true` | Scan subdirectories |
 | `version` | `latest` | `bawbel-scanner` version to install |
 | `extras` | `all` | pip extras: `yara semgrep llm magika all` |
 
 See [`action.yml`](action.yml) for full input/output reference.
+
+**What fails the step**
+
+- A finding at or above `fail-on-severity`.
+- The scan did not run: the path does not exist, it holds no file the scanner reads, or the
+  scanner failed to install or start.
+- A file could not be scanned, for example one over the scanner's 10 MB limit, or a symlink to a
+  file outside `path`. The log names each file and the reason. A symlink to a file that the same
+  scan read, such as `CLAUDE.md` to `AGENTS.md`, does not fail the step.
+
+`fail-on-severity: none` turns off the first of these only. The action does not fail when an
+optional engine is missing or fails, or on a file type the scanner does not read, such as a script
+bundled with a skill. The scan output lists both.
 
 ### Pinning and releases
 
