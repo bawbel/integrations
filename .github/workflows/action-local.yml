@@ -52,9 +52,21 @@ jobs:
           - name: HIGH finding over a high threshold
             path: tests/fixtures/test_skill.md
             fail-on-severity: high
+          - name: a file over the size limit
+            path: too-large
+            fail-on-severity: none
+          - name: a symlink to a file that was not scanned
+            path: link-out
+            fail-on-severity: none
     name: fails closed (${{ matrix.case.name }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Make the inputs that are not kept in the repository
+        run: |
+          mkdir too-large link-out
+          head -c 11000000 /dev/zero | tr '\0' 'a' > too-large/SKILL.md
+          ln -s "$PWD/tests/fixtures/test_skill.md" link-out/SKILL.md
 
       - name: Run ./ expecting failure
         id: bawbel
@@ -75,3 +87,20 @@ jobs:
             echo "::error::expected the action to fail"
             exit 1
           fi
+
+  symlink-in-scan:
+    name: passes (symlink to a file the scan read)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Make a folder where CLAUDE.md is a symlink to AGENTS.md
+        run: |
+          mkdir link-in
+          echo "# Notes" > link-in/AGENTS.md
+          ln -s AGENTS.md link-in/CLAUDE.md
+
+      - name: Run ./ expecting success
+        uses: ./
+        with:
+          path: link-in
