@@ -50,7 +50,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: bawbel/integrations@ee77de3c8fb927a41ca9d8d5f51be22215978d14 # v1.1.0
+      - uses: bawbel/integrations@922b97f6bccc4c7c184c4fd8aec15a9a856be5a6 # v1.2.0
         with:
           path: .
           fail-on-severity: high
@@ -95,7 +95,7 @@ you rely on. The policy and the release steps are in [RELEASING.md](RELEASING.md
 To pin, take the commit of the release you want and write the release in a comment:
 
 ```bash
-gh api repos/bawbel/integrations/commits/v1.1.0 --jq .sha
+gh api repos/bawbel/integrations/commits/v1.2.0 --jq .sha
 ```
 
 Dependabot with the `github-actions` ecosystem keeps SHA pins current. This repo uses it
@@ -159,17 +159,13 @@ Block malicious skills at the commit boundary — before they reach CI.
 pre-commit automatically installs `bawbel-scanner` in an isolated virtualenv.
 No manual `pip install` needed.
 
-No release contains these hooks yet. `.pre-commit-hooks.yaml` was added after v1.1.0, so
-`rev: v1` and `rev: v1.1.0` fail with
-`InvalidManifestError: .pre-commit-hooks.yaml is not a file`. Until a release contains
-it, use Option 2. After that, set `rev` to the commit SHA of that release, with the tag in a
-comment as below.
+The hooks are in v1.2.0 and later. `rev` is the commit of the release, with the tag in a comment.
 
 ```yaml
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/bawbel/integrations
-    rev: <release-commit-sha>  # frozen: <release tag>
+    rev: 922b97f6bccc4c7c184c4fd8aec15a9a856be5a6  # frozen: v1.2.0
     hooks:
       - id: bawbel-scan          # pattern engine only (~15ms per file)
 ```
@@ -179,7 +175,7 @@ All engines (YARA + Semgrep + Magika — slower, more thorough):
 ```yaml
 repos:
   - repo: https://github.com/bawbel/integrations
-    rev: <release-commit-sha>  # frozen: <release tag>
+    rev: 922b97f6bccc4c7c184c4fd8aec15a9a856be5a6  # frozen: v1.2.0
     hooks:
       - id: bawbel-scan-all
 ```
@@ -189,7 +185,7 @@ Custom severity threshold:
 ```yaml
 repos:
   - repo: https://github.com/bawbel/integrations
-    rev: <release-commit-sha>  # frozen: <release tag>
+    rev: 922b97f6bccc4c7c184c4fd8aec15a9a856be5a6  # frozen: v1.2.0
     hooks:
       - id: bawbel-scan
         args: ["--fail-on-severity", "critical"]
@@ -497,7 +493,7 @@ the ones in gate's DESIGN.md section 11.3:
 The second check reads the manifest and nothing else. It does not run the server and cannot
 see what a tool does, so a prod manifest that leaves `external_comms` unset is not caught by it.
 
-Until a release contains `gate-lint`, the example below does not run: replace `<release-commit-sha>` with the `gate-lint` release commit once one is published.
+`gate-lint` is in v1.2.0 and later.
 
 ```yaml
 # .github/workflows/gate-lint.yml
@@ -512,7 +508,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: bawbel/integrations/gate-lint@<release-commit-sha> # <release tag>
+      - uses: bawbel/integrations/gate-lint@922b97f6bccc4c7c184c4fd8aec15a9a856be5a6 # v1.2.0
         with:
           manifests: manifests
           prod-manifests: manifests/prod

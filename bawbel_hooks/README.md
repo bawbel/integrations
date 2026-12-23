@@ -12,16 +12,12 @@ Add to `.pre-commit-config.yaml`:
 ```yaml
 repos:
   - repo: https://github.com/bawbel/integrations
-    rev: <release-commit-sha>  # frozen: <release tag>
+    rev: 922b97f6bccc4c7c184c4fd8aec15a9a856be5a6  # frozen: v1.2.0
     hooks:
       - id: bawbel-scan
 ```
 
-No release contains these hooks yet. `.pre-commit-hooks.yaml` was added after v1.1.0, so
-`rev: v1` and `rev: v1.1.0` fail with
-`InvalidManifestError: .pre-commit-hooks.yaml is not a file`. Until a release contains
-it, use Option 2. After that, set `rev` to the commit SHA of that release, with the tag in a
-comment as below.
+The hooks are in v1.2.0 and later. `rev` is the commit of the release, with the tag in a comment.
 
 That's it. On every `git commit`, Bawbel will scan your staged
 `.md`, `.yaml`, and `.json` files for AVE vulnerabilities.
