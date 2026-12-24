@@ -7,7 +7,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: bawbel/integrations@ee77de3c8fb927a41ca9d8d5f51be22215978d14 # v1.1.0
+      - uses: bawbel/integrations@922b97f6bccc4c7c184c4fd8aec15a9a856be5a6 # v1.2.0
         with:
           path: .
           fail-on-severity: high

@@ -74,8 +74,8 @@ runs:
           pip install "bawbel-scanner[${BAWBEL_EXTRAS}]==${BAWBEL_VERSION}" --quiet
         fi
 
-    # Fail closed: a scanner error, or output that is not JSON, fails this step.
-    # It never reads as a clean result.
+    # Fail closed: a scanner error, output that is not JSON, or a file that could not be
+    # scanned fails this step. None of them reads as a clean result.
     - name: Run Bawbel scan
       id: scan
       shell: bash
@@ -113,17 +113,32 @@ runs:
         # The JSON goes in on stdin as a here-string, not through a pipe: a pipe into python
         # is the shape the scanner's own AVE_ShellPipeInjection rule looks for in text.
         if ! SUMMARY=$(python3 -c "
-        import json, sys
+        import json, os, sys
         data = json.load(sys.stdin)
         data = data if isinstance(data, list) else [data]
         total = sum(len(r.get('findings', [])) for r in data)
         score = max((r.get('risk_score', 0) for r in data), default=0)
+        # A file the scanner could not read has no findings, which is not the same as clean. The
+        # one exception is a symlink to a file that this scan read under its own name.
+        read = {os.path.realpath(r['file_path']) for r in data if not r.get('has_error')}
+        missed = [r['file_path'] for r in data if r.get('has_error')
+                  and not (os.path.islink(r['file_path']) and os.path.realpath(r['file_path']) in read)]
+        for path in missed:
+            print('not scanned: ' + ascii(path), file=sys.stderr)
         print('count=' + str(total))
         print('score=' + str(round(score, 1)))
         print('result=' + ('findings' if total > 0 else 'clean'))
+        print('missed=' + str(len(missed)))
         " <<<"$JSON_OUT"); then
           cat "$ERR_LOG" >&2
           echo "::error::bawbel scan output is not JSON: no scannable files under the path, or the scanner failed"
+          exit 1
+        fi
+
+        MISSED="$(echo "$SUMMARY" | grep '^missed=' | cut -d= -f2)"
+        if [ "$MISSED" != "0" ]; then
+          cat "$ERR_LOG" >&2
+          echo "::error::$MISSED file(s) could not be scanned, so the result is incomplete. The log above names each file and the reason"
           exit 1
         fi
 
