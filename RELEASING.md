@@ -24,11 +24,11 @@ a passing workflow fails or the other way round.
 Pin to the commit SHA of a release and write the release in a trailing comment:
 
 ```yaml
-- uses: bawbel/integrations@922b97f6bccc4c7c184c4fd8aec15a9a856be5a6 # v1.2.0
+- uses: bawbel/integrations@e93f9e8525e87777ab6cfff694dca9f01fb3013a # v1.2.1
 ```
 
 ```bash
-gh api repos/bawbel/integrations/commits/v1.2.0 --jq .sha
+gh api repos/bawbel/integrations/commits/v1.2.1 --jq .sha
 ```
 
 `v1` is for trying the action. It changes under you by design.
