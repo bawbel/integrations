@@ -50,7 +50,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: bawbel/integrations@922b97f6bccc4c7c184c4fd8aec15a9a856be5a6 # v1.2.0
+      - uses: bawbel/integrations@e93f9e8525e87777ab6cfff694dca9f01fb3013a # v1.2.1
         with:
           path: .
           fail-on-severity: high
@@ -95,7 +95,7 @@ you rely on. The policy and the release steps are in [RELEASING.md](RELEASING.md
 To pin, take the commit of the release you want and write the release in a comment:
 
 ```bash
-gh api repos/bawbel/integrations/commits/v1.2.0 --jq .sha
+gh api repos/bawbel/integrations/commits/v1.2.1 --jq .sha
 ```
 
 Dependabot with the `github-actions` ecosystem keeps SHA pins current. This repo uses it
@@ -165,7 +165,7 @@ The hooks are in v1.2.0 and later. `rev` is the commit of the release, with the 
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/bawbel/integrations
-    rev: 922b97f6bccc4c7c184c4fd8aec15a9a856be5a6  # frozen: v1.2.0
+    rev: e93f9e8525e87777ab6cfff694dca9f01fb3013a  # frozen: v1.2.1
     hooks:
       - id: bawbel-scan          # pattern engine only (~15ms per file)
 ```
@@ -175,7 +175,7 @@ All engines (YARA + Semgrep + Magika — slower, more thorough):
 ```yaml
 repos:
   - repo: https://github.com/bawbel/integrations
-    rev: 922b97f6bccc4c7c184c4fd8aec15a9a856be5a6  # frozen: v1.2.0
+    rev: e93f9e8525e87777ab6cfff694dca9f01fb3013a  # frozen: v1.2.1
     hooks:
       - id: bawbel-scan-all
 ```
@@ -185,7 +185,7 @@ Custom severity threshold:
 ```yaml
 repos:
   - repo: https://github.com/bawbel/integrations
-    rev: 922b97f6bccc4c7c184c4fd8aec15a9a856be5a6  # frozen: v1.2.0
+    rev: e93f9e8525e87777ab6cfff694dca9f01fb3013a  # frozen: v1.2.1
     hooks:
       - id: bawbel-scan
         args: ["--fail-on-severity", "critical"]
@@ -508,7 +508,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: bawbel/integrations/gate-lint@922b97f6bccc4c7c184c4fd8aec15a9a856be5a6 # v1.2.0
+      - uses: bawbel/integrations/gate-lint@e93f9e8525e87777ab6cfff694dca9f01fb3013a # v1.2.1
         with:
           manifests: manifests
           prod-manifests: manifests/prod
