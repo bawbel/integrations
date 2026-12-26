@@ -102,7 +102,6 @@ export type VerdictState =
   | "error";       // the scan failed
 
 export type StatusState =
-  | "idle"
   | "watching"
   | "scanning"
   | "installing"

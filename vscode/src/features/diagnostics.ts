@@ -167,17 +167,14 @@ export class DiagnosticsManager {
   }
 
   /**
-   * Count all active (non-suppressed, non-hint) diagnostics across all files.
+   * Count the active (non-suppressed, non-hint) diagnostics of one file.
    */
-  countActiveFindings(): number {
-    let total = 0;
-    this.collection.forEach((_, diags) => {
-      total += diags.filter(
-        d => d.source === "Bawbel" &&
-             d.severity !== vscode.DiagnosticSeverity.Hint
-      ).length;
-    });
-    return total;
+  activeFindingsIn(filePath: string): number {
+    const diags = this.collection.get(vscode.Uri.file(filePath)) ?? [];
+    return diags.filter(
+      d => d.source === "Bawbel" &&
+           d.severity !== vscode.DiagnosticSeverity.Hint
+    ).length;
   }
 
   // ── Private rendering ───────────────────────────────────────────────────────

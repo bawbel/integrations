@@ -14,6 +14,7 @@ import * as vscode from "vscode";
 import { runCommand, spawnWatch } from "../core/cli";
 import { parseCliOutput } from "../core/parser";
 import { BawbelFileResult, ScanRequest, ScanMode, ScanScope } from "../core/types";
+import { ScanOutcome, summaryLine } from "../core/verdict";
 
 // ── Engine sets per mode ──────────────────────────────────────────────────────
 // auto + watch: fast engines only — invisible on any modern machine (~25ms)
@@ -45,11 +46,12 @@ export class Scanner {
    * Safe to call from any context — guards against concurrent scans.
    *
    * @param request - What to scan and how
-   * @param onResults - Called with results when scan completes
+   * @param onResults - Called with results and with what the CLI did, when the scan completes.
+   *                    The results can be empty: the outcome says why.
    */
   async scan(
     request:   ScanRequest,
-    onResults: (results: BawbelFileResult[]) => void
+    onResults: (results: BawbelFileResult[], outcome: ScanOutcome) => void
   ): Promise<void> {
     if (this._isScanning) {
       this.log.appendLine("[scanner] Scan already in progress — skipping");
@@ -76,7 +78,13 @@ export class Scanner {
       }
 
       this.logSummary(results);
-      onResults(results);
+      onResults(results, {
+        target:          request.target,
+        exitCode:        res.code,
+        parseError:      error,
+        firstOutputLine: firstLine(res.stdout),
+        firstStderrLine: firstLine(res.stderr),
+      });
 
     } finally {
       this._isScanning = false;
@@ -218,25 +226,15 @@ export class Scanner {
 
   private logSummary(results: BawbelFileResult[]): void {
     for (const r of results) {
-      const n    = r.findings?.length ?? 0;
-      const name = r.file_path.split("/").pop() ?? r.file_path;
-      if (n === 0) {
-        this.log.appendLine(`  ✓ ${name} — clean (${r.scan_time_ms}ms)`);
-      } else {
-        const bySev = r.findings.reduce((acc, f) => {
-          acc[f.severity] = (acc[f.severity] ?? 0) + 1;
-          return acc;
-        }, {} as Record<string, number>);
-        const sevStr = ["CRITICAL", "HIGH", "MEDIUM", "LOW"]
-          .filter(s => bySev[s])
-          .map(s => `${bySev[s]} ${s}`)
-          .join(" | ");
-        this.log.appendLine(
-          `  ✗ ${name} — ${n} finding(s): ${sevStr} | risk ${r.risk_score}/10 (${r.scan_time_ms}ms)`
-        );
-      }
+      this.log.appendLine(summaryLine(r));
     }
   }
+}
+
+/** The first non-empty line of CLI output, cut short. */
+function firstLine(text: string): string {
+  const line = text.split(/\r?\n/).find(l => l.trim() !== "") ?? "";
+  return line.trim().slice(0, 300);
 }
 
 // ── Scope helpers ─────────────────────────────────────────────────────────────

@@ -7,6 +7,15 @@
   https://api.aveproject.org). A value that is not an http(s) URL falls back to the default.
 
 ### Fixed
+- The status bar no longer says `clean`. It showed `✓ clean` at start, with the CLI missing, after
+  a scan that failed, and for a result of REVIEW with no findings, because one number (the count of
+  findings) decided. It now shows what the scanner said for the file in the active editor: no
+  findings (ALLOW), `REVIEW`, `BLOCK`, findings, scan error, or not scanned. The tooltip gives the
+  reason, for example which script was not read, and which engines ran and which did not. The
+  parser reads `recommendation`, `recommendation_reason`, `toxic_flows`, `suppressed_findings`,
+  `engines_run` and `engines_degraded`. Scanners older than 1.5.0 print some of them or none, and
+  still work: with no recommendation and no findings the label is `no findings` and the tooltip
+  says the scanner printed no recommendation.
 - Hover shows the OWASP AIVSS score (`aivss_score`) as `AIVSS: x/10`. It read the
   retired `cvss_ai` field, which bawbel-scanner no longer emits, and showed
   `CVSS-AI: undefined/10`.
