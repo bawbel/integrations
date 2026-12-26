@@ -128,7 +128,7 @@ pip install bawbel-scanner
 - False-positive suppression — right-click → suppress → saved to `.bawbel-suppress.json`
 - `suppressed_by` resolved from `git config user.name` — full audit trail
 - Team suppressions — commit `.bawbel-suppress.json` to share with your team
-- Status bar: `Bawbel: ✓ clean` · `Bawbel: 3 finding(s)` · `👁 Bawbel: watching`
+- Status bar: the result for the file in the active editor: `Bawbel: no findings` · `Bawbel: 3 finding(s)` · `Bawbel: REVIEW` · `Bawbel: BLOCK` · `Bawbel: scan error` · `Bawbel: not scanned` · `👁 Bawbel: watching`. Hover for the reason
 
 **Build from source:**
 

@@ -42,6 +42,7 @@ import { Scanner, autoScanRequest, fullWorkspaceScanRequest, fullFolderScanReque
 import { DiagnosticsManager } from "./features/diagnostics";
 import { BawbelCodeActionProvider } from "./features/codeActions";
 import { StatusBarManager } from "./ui/statusBar";
+import { ResultStore } from "./core/verdict";
 import { ReportPanel } from "./ui/reportPanel";
 
 // ── Extension-level state ─────────────────────────────────────────────────────
@@ -50,6 +51,7 @@ let log:         vscode.OutputChannel;
 let statusBar:   StatusBarManager;
 let diagnostics: DiagnosticsManager;
 let scanner:     Scanner | null = null;
+const store = new ResultStore();
 let bawbelPath:  string  | null = null;
 
 // ── Activation ────────────────────────────────────────────────────────────────
@@ -95,7 +97,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   );
 
   bawbelPath = await ensureCLI();
-  if (!bawbelPath) { return; }
+  if (!bawbelPath) { refreshStatusBar(); return; }
 
   scanner = new Scanner(bawbelPath, log);
   const version = await getBawbelVersion(bawbelPath);
@@ -126,7 +128,7 @@ async function ensureCLI(): Promise<string | null> {
 
   statusBar.update("installing");
   const ok = await installBawbel(log);
-  statusBar.update("idle");
+  refreshStatusBar();
 
   if (!ok) {
     vscode.window.showErrorMessage("Bawbel: install failed. See Output panel.");
@@ -186,7 +188,7 @@ async function cmdStartWatch(): Promise<void> {
   if (!target) { return; }
 
   scanner.startWatch(scope, target,
-    results => { diagnostics.applyResults(results); refreshStatusBar(); },
+    results => { store.recordResults(results); diagnostics.applyResults(results); refreshStatusBar(); },
     status  => {
       if (status === "started") {
         statusBar.update("watching");
@@ -295,23 +297,26 @@ function onEditorChange(_editor: vscode.TextEditor | undefined): void {
 async function runScan(request: Parameters<Scanner["scan"]>[0]): Promise<void> {
   if (!scanner) {
     bawbelPath = await ensureCLI();
-    if (!bawbelPath) { return; }
+    if (!bawbelPath) { refreshStatusBar(); return; }
     scanner = new Scanner(bawbelPath, log);
   }
   statusBar.update("scanning");
-  await scanner.scan(request, results => {
+  await scanner.scan(request, (results, outcome) => {
+    store.record(request.target, results, outcome);
     diagnostics.applyResults(results);
     refreshStatusBar();
   });
 }
 
+/**
+ * The status bar shows the result for the file in the active editor. A file that has no result is
+ * "not scanned", whatever the other files got.
+ */
 function refreshStatusBar(): void {
-  const count = diagnostics.countActiveFindings();
-  if (count > 0) {
-    statusBar.update("findings", count);
-  } else if (scanner?.isWatching) {
-    statusBar.update("watching");
-  } else {
-    statusBar.update("idle");
-  }
+  const file   = vscode.window.activeTextEditor?.document.fileName;
+  const status = store.statusFor(file, f => diagnostics.activeFindingsIn(f), {
+    watching: scanner?.isWatching ?? false,
+    cliFound: bawbelPath !== null,
+  });
+  statusBar.update(status.state, status.count, status.detail);
 }

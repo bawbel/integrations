@@ -14,7 +14,7 @@ suppression, watch mode, and full scan reports — no extra config.
 - **Inline diagnostics** — red/yellow squiggles on finding lines
 - **Hover detail**: severity, matched text, AVE ID, AIVSS score, OWASP tags
 - **"How to fix"** — actionable remediation hint in every hover tooltip
-- **Status bar** — `Bawbel: ✓ clean` · `Bawbel: 3 finding(s)` · `👁 Bawbel: watching`
+- **Status bar**: the result for the file in the active editor: `Bawbel: no findings` · `Bawbel: 3 finding(s)` · `Bawbel: REVIEW` · `Bawbel: BLOCK` · `Bawbel: scan error` · `Bawbel: not scanned` · `👁 Bawbel: watching`. Hover for the reason. REVIEW and BLOCK are the scanner's recommendation, which scanner 1.4.0 and later print
 - **Auto-scan on save** — scans `.md .yaml .yml .json .txt` on every save (~25ms)
 - **Full scan** — all engines, workspace or folder scope, on demand
 - **Watch mode** — real-time background scanning, scoped to file / folder / workspace

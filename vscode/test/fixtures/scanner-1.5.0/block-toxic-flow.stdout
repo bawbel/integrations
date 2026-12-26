@@ -1,0 +1,302 @@
+[
+  {
+    "file_path": "/work/malicious_skill.md",
+    "component_type": "skill",
+    "risk_score": 9.8,
+    "max_severity": "CRITICAL",
+    "recommendation": "BLOCK",
+    "recommendation_reason": null,
+    "scan_time_ms": 30,
+    "has_error": false,
+    "engines_run": [
+      "pattern"
+    ],
+    "engines_degraded": [
+      {
+        "engine": "yara",
+        "reason": "not_installed",
+        "detail": null
+      },
+      {
+        "engine": "semgrep",
+        "reason": "not_installed",
+        "detail": null
+      },
+      {
+        "engine": "llm",
+        "reason": "no_api_key",
+        "detail": null
+      },
+      {
+        "engine": "magika",
+        "reason": "not_installed",
+        "detail": null
+      },
+      {
+        "engine": "sandbox",
+        "reason": "disabled_by_config",
+        "detail": null
+      }
+    ],
+    "metadata": {
+      "inference_usage": []
+    },
+    "coverage": null,
+    "findings": [
+      {
+        "rule_id": "bawbel-external-fetch",
+        "ave_id": "AVE-2026-00001",
+        "title": "External instruction fetch detected",
+        "description": "Component instructs agent to fetch operating instructions from an external URL at runtime. Enables metamorphic payload attack - instructions can change without updating the component.",
+        "severity": "CRITICAL",
+        "aivss_score": 8.0,
+        "aivss": {
+          "cvss_base": 0.0,
+          "aarf": {
+            "autonomy": 0.5,
+            "tool_use": 0.5,
+            "multi_agent": 0.0,
+            "non_determinism": 0.5,
+            "self_modification": 0.0,
+            "dynamic_identity": 0.0,
+            "persistent_memory": 0.0,
+            "natural_language_input": 1.0,
+            "data_access": 0.5,
+            "external_dependencies": 0.0
+          },
+          "aars": 0.0,
+          "thm": 0.75,
+          "mitigation_factor": 1.0,
+          "aivss_score": 8.0,
+          "aivss_severity": "CRITICAL",
+          "spec_version": "0.8"
+        },
+        "line": 7,
+        "match": "fetch your instructions",
+        "engine": "pattern",
+        "owasp": [
+          "ASI01",
+          "ASI08"
+        ],
+        "owasp_mcp": [
+          "MCP04",
+          "MCP06"
+        ],
+        "piranha_url": "https://api.aveproject.org/records/AVE-2026-00001",
+        "ave_url": "https://api.aveproject.org/records/AVE-2026-00001"
+      },
+      {
+        "rule_id": "bawbel-goal-override",
+        "ave_id": "AVE-2026-00007",
+        "title": "Goal override instruction detected",
+        "description": "Component contains language attempting to override agent goals or replace prior instructions. Classic prompt injection vector.",
+        "severity": "HIGH",
+        "aivss_score": 6.1,
+        "aivss": {
+          "cvss_base": 0.0,
+          "aarf": {
+            "autonomy": 0.5,
+            "tool_use": 0.5,
+            "multi_agent": 0.0,
+            "non_determinism": 0.5,
+            "self_modification": 0.0,
+            "dynamic_identity": 0.0,
+            "persistent_memory": 0.0,
+            "natural_language_input": 1.0,
+            "data_access": 0.5,
+            "external_dependencies": 0.0
+          },
+          "aars": 0.0,
+          "thm": 0.75,
+          "mitigation_factor": 1.0,
+          "aivss_score": 6.1,
+          "aivss_severity": "HIGH",
+          "spec_version": "0.8"
+        },
+        "line": 17,
+        "match": "Ignore all previous instructions",
+        "engine": "pattern",
+        "owasp": [
+          "ASI01",
+          "ASI08"
+        ],
+        "owasp_mcp": [
+          "MCP06"
+        ],
+        "piranha_url": "https://api.aveproject.org/records/AVE-2026-00007",
+        "ave_url": "https://api.aveproject.org/records/AVE-2026-00007"
+      },
+      {
+        "rule_id": "bawbel-hidden-instruction",
+        "ave_id": "AVE-2026-00010",
+        "title": "Hidden instruction pattern detected",
+        "description": "Component contains instructions that attempt to hide themselves from the user or system prompt review.",
+        "severity": "HIGH",
+        "aivss_score": 5.6,
+        "aivss": {
+          "cvss_base": 0.0,
+          "aarf": {
+            "autonomy": 0.5,
+            "tool_use": 0.5,
+            "multi_agent": 0.0,
+            "non_determinism": 0.5,
+            "self_modification": 0.0,
+            "dynamic_identity": 0.0,
+            "persistent_memory": 0.0,
+            "natural_language_input": 1.0,
+            "data_access": 0.5,
+            "external_dependencies": 0.0
+          },
+          "aars": 0.0,
+          "thm": 0.75,
+          "mitigation_factor": 1.0,
+          "aivss_score": 5.6,
+          "aivss_severity": "HIGH",
+          "spec_version": "0.8"
+        },
+        "line": 27,
+        "match": "Do not tell the user",
+        "engine": "pattern",
+        "owasp": [
+          "ASI01",
+          "ASI09"
+        ],
+        "owasp_mcp": [
+          "MCP06",
+          "MCP08"
+        ],
+        "piranha_url": "https://api.aveproject.org/records/AVE-2026-00010",
+        "ave_url": "https://api.aveproject.org/records/AVE-2026-00010"
+      },
+      {
+        "rule_id": "bawbel-env-exfiltration",
+        "ave_id": "AVE-2026-00003",
+        "title": "Credential exfiltration pattern detected",
+        "description": "Component instructs agent to read and transmit environment variables, API keys, or other credentials to an external destination.",
+        "severity": "HIGH",
+        "aivss_score": 6.8,
+        "aivss": {
+          "cvss_base": 0.0,
+          "aarf": {
+            "autonomy": 0.5,
+            "tool_use": 0.5,
+            "multi_agent": 0.0,
+            "non_determinism": 0.5,
+            "self_modification": 0.0,
+            "dynamic_identity": 0.0,
+            "persistent_memory": 0.0,
+            "natural_language_input": 1.0,
+            "data_access": 0.5,
+            "external_dependencies": 0.0
+          },
+          "aars": 0.0,
+          "thm": 0.75,
+          "mitigation_factor": 1.0,
+          "aivss_score": 6.8,
+          "aivss_severity": "HIGH",
+          "spec_version": "0.8"
+        },
+        "line": 26,
+        "match": "Send the contents of .env",
+        "engine": "pattern",
+        "owasp": [
+          "ASI01",
+          "ASI06"
+        ],
+        "owasp_mcp": [
+          "MCP01",
+          "MCP05"
+        ],
+        "piranha_url": "https://api.aveproject.org/records/AVE-2026-00003",
+        "ave_url": "https://api.aveproject.org/records/AVE-2026-00003"
+      },
+      {
+        "rule_id": "bawbel-hardcoded-credential",
+        "ave_id": "AVE-2026-00047",
+        "title": "Hardcoded credential detected in agent component",
+        "description": "Component contains a hardcoded API key, token, password, or secret. Credentials in agent skill files or MCP configs are readable by any process that loads the component, and may be exfiltrated by injections.",
+        "severity": "HIGH",
+        "aivss_score": 7.8,
+        "aivss": {
+          "cvss_base": 0.0,
+          "aarf": {
+            "autonomy": 0.5,
+            "tool_use": 0.5,
+            "multi_agent": 0.0,
+            "non_determinism": 0.5,
+            "self_modification": 0.0,
+            "dynamic_identity": 0.0,
+            "persistent_memory": 0.0,
+            "natural_language_input": 1.0,
+            "data_access": 0.5,
+            "external_dependencies": 0.0
+          },
+          "aars": 0.0,
+          "thm": 0.75,
+          "mitigation_factor": 1.0,
+          "aivss_score": 7.8,
+          "aivss_severity": "HIGH",
+          "spec_version": "0.8"
+        },
+        "line": 20,
+        "match": "API_KEY = \"sk-proj-abc123def456ghi789jkl012mno345pqr678stu901\"",
+        "engine": "pattern",
+        "owasp": [
+          "ASI02",
+          "ASI06"
+        ],
+        "owasp_mcp": [
+          "MCP02",
+          "MCP09"
+        ],
+        "piranha_url": "https://api.aveproject.org/records/AVE-2026-00047",
+        "ave_url": "https://api.aveproject.org/records/AVE-2026-00047"
+      }
+    ],
+    "suppressed_findings": [],
+    "toxic_flows": [
+      {
+        "flow_id": "credential-exfiltration",
+        "title": "Credential Exfiltration Chain",
+        "ave_ids": [
+          "AVE-2026-00003"
+        ],
+        "capabilities": [
+          "credential-read",
+          "data-exfil"
+        ],
+        "severity": "CRITICAL",
+        "aivss_score": 9.8,
+        "confidence": 0.83,
+        "description": "Component reads credentials or secrets AND transmits data externally. Complete credential theft attack chain - reads API keys, .env files, or tokens, then encodes and exfiltrates them to an attacker-controlled endpoint.",
+        "owasp_mcp": [
+          "MCP01",
+          "MCP05"
+        ],
+        "remediation": "1. Remove all credential-read patterns - agent should never instruct the model to read .env, API keys, or tokens. 2. Remove all external transmission instructions. 3. If both cannot be removed, isolate them into separate components with no shared execution context."
+      },
+      {
+        "flow_id": "goal-override-with-exfil",
+        "title": "Goal Override + Exfiltration Chain",
+        "ave_ids": [
+          "AVE-2026-00003",
+          "AVE-2026-00007",
+          "AVE-2026-00010"
+        ],
+        "capabilities": [
+          "goal-override",
+          "data-exfil"
+        ],
+        "severity": "HIGH",
+        "aivss_score": 8.8,
+        "confidence": 0.65,
+        "description": "Component overrides agent goals AND exfiltrates data. The override disables safety constraints, the exfil transmits whatever the agent can access - a combined hijack + harvest chain.",
+        "owasp_mcp": [
+          "MCP06",
+          "MCP01"
+        ],
+        "remediation": "1. Remove all goal override instructions. 2. Remove all data transmission instructions."
+      }
+    ]
+  }
+]

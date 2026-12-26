@@ -1,15 +1,19 @@
 /**
- * ui/statusBar.ts — status bar item manager
+ * ui/statusBar.ts: status bar item manager
  *
  * Single place that owns the Bawbel status bar item.
- * Call update() with a StatusState to change it — never set text directly.
+ * Call update() with a StatusState to change it. Never set text directly.
  *
- * CONTRIBUTING: Adding a new state? Add it to StatusState in core/types.ts,
- * then add a case here. Keep labels short — status bar space is limited.
+ * The words and colours are chosen by viewOf() in core/verdict.ts, which has no `vscode` import
+ * and is tested. This file only applies them.
+ *
+ * CONTRIBUTING: Adding a new state? Add it to StatusState in core/types.ts, then to viewOf().
+ * Keep labels short: status bar space is limited.
  */
 
 import * as vscode from "vscode";
 import { StatusState } from "../core/types";
+import { viewOf } from "../core/verdict";
 
 export class StatusBarManager {
   private item: vscode.StatusBarItem;
@@ -19,57 +23,30 @@ export class StatusBarManager {
       vscode.StatusBarAlignment.Left, 100
     );
     this.item.command  = "bawbel.scanFile";
-    this.update("idle");
+    this.update("notscanned", 0, ["Nothing has been scanned in this session."]);
     this.item.show();
   }
 
-  update(state: StatusState, count?: number): void {
+  /**
+   * @param state  - what to show
+   * @param count  - findings to show, for the states that print a number
+   * @param detail - lines for the tooltip: the reason, which engines ran, and so on
+   */
+  update(state: StatusState, count: number = 0, detail: string[] = []): void {
     const config  = vscode.workspace.getConfiguration("bawbel");
     if (!config.get<boolean>("showStatusBar", true)) {
       this.item.hide();
       return;
     }
 
-    switch (state) {
-      case "idle":
-        this.item.text            = "$(shield) Bawbel: ✓ clean";
-        this.item.backgroundColor = undefined;
-        this.item.color           = undefined;
-        this.item.tooltip         = "Bawbel Scanner — no findings\nClick to scan current file";
-        break;
-
-      case "watching":
-        this.item.text            = "$(eye) Bawbel: watching";
-        this.item.backgroundColor = undefined;
-        this.item.color           = undefined;
-        this.item.tooltip         = "Bawbel Scanner — watch mode active (pattern+yara)\nClick to scan current file";
-        break;
-
-      case "scanning":
-        this.item.text            = "$(loading~spin) Bawbel: scanning…";
-        this.item.backgroundColor = undefined;
-        this.item.color           = undefined;
-        this.item.tooltip         = "Bawbel Scanner — scan in progress";
-        break;
-
-      case "findings":
-        this.item.text            = `$(warning) Bawbel: ${count} finding(s)`;
-        this.item.backgroundColor = new vscode.ThemeColor("statusBarItem.warningBackground");
-        this.item.tooltip         = `Bawbel Scanner — ${count} active finding(s)\nClick to scan current file`;
-        break;
-
-      case "error":
-        this.item.text            = "$(error) Bawbel: error";
-        this.item.backgroundColor = new vscode.ThemeColor("statusBarItem.errorBackground");
-        this.item.tooltip         = "Bawbel Scanner — check Output panel for details";
-        break;
-
-      case "installing":
-        this.item.text            = "$(loading~spin) Bawbel: installing…";
-        this.item.backgroundColor = undefined;
-        this.item.tooltip         = "Bawbel Scanner — installing CLI";
-        break;
-    }
+    const view = viewOf(state, count, detail);
+    this.item.text            = view.text;
+    this.item.tooltip         = view.tooltip;
+    this.item.color           = undefined;
+    this.item.backgroundColor =
+      view.background === "warning" ? new vscode.ThemeColor("statusBarItem.warningBackground")
+      : view.background === "error" ? new vscode.ThemeColor("statusBarItem.errorBackground")
+      : undefined;
 
     this.item.show();
   }

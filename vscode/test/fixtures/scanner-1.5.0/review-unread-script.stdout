@@ -1,0 +1,68 @@
+[
+  {
+    "file_path": "/work/SKILL.md",
+    "component_type": "skill",
+    "risk_score": 0.0,
+    "max_severity": null,
+    "recommendation": "REVIEW",
+    "recommendation_reason": "no findings, but an executable file was not read: scripts/setup.sh",
+    "scan_time_ms": 27,
+    "has_error": false,
+    "engines_run": [
+      "pattern"
+    ],
+    "engines_degraded": [
+      {
+        "engine": "yara",
+        "reason": "not_installed",
+        "detail": null
+      },
+      {
+        "engine": "semgrep",
+        "reason": "not_installed",
+        "detail": null
+      },
+      {
+        "engine": "llm",
+        "reason": "no_api_key",
+        "detail": null
+      },
+      {
+        "engine": "magika",
+        "reason": "not_installed",
+        "detail": null
+      },
+      {
+        "engine": "sandbox",
+        "reason": "disabled_by_config",
+        "detail": null
+      }
+    ],
+    "metadata": {
+      "inference_usage": []
+    },
+    "coverage": {
+      "directory_scan": true,
+      "files_scanned": 1,
+      "files_skipped": 1,
+      "skipped_by_extension": {
+        ".sh": 1
+      },
+      "skipped_by_reason": {
+        "extension_not_scanned": 1
+      },
+      "executable_files": [
+        "scripts/setup.sh"
+      ],
+      "executable_files_omitted": 0,
+      "node_modules_executable_files": [],
+      "node_modules_executable_files_omitted": 0,
+      "files_ignored": 0,
+      "ignored_by_reason": {},
+      "bytecode_headers_checked": 0
+    },
+    "findings": [],
+    "suppressed_findings": [],
+    "toxic_flows": []
+  }
+]
