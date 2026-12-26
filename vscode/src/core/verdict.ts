@@ -136,7 +136,7 @@ function suppressedLine(result: BawbelFileResult): string[] {
 /**
  * What one scan result means for the status bar.
  *
- * @param activeFindings - findings to show for this file: after suppressions and ignore comments
+ * @param activeFindings - findings to show for this file: after the suppressions of .bawbel-suppress.json
  */
 export function verdictOf(result: BawbelFileResult, activeFindings: number): Verdict {
   if (result.has_error) {
@@ -229,6 +229,12 @@ export function verdictOf(result: BawbelFileResult, activeFindings: number): Ver
 }
 
 // ── A scan request that gave no result ────────────────────────────────────────
+
+/** Why a changed file is not scanned, when watch mode dropped it in a burst. */
+const BURST_DETAIL = [
+  "This file changed and is not scanned: many files changed at once, more than watch mode scans.",
+  "Save it, or scan the watched folder, to scan it.",
+];
 
 /** What scanners 1.3.0 to 1.5.0 print, with exit 0, for a folder with no file they can scan. */
 const NO_SCANNABLE_FILES = "No scannable files found.";
@@ -325,16 +331,10 @@ export class ResultStore {
    * the result is replaced by "not scanned", which the bar shows also while watch mode is on. A later
    * scan of the file replaces this, as it replaces any entry.
    */
-  invalidate(filePath: string): void {
+  invalidate(filePath: string, detail: string[] = BURST_DETAIL): void {
     this.entries.set(key(filePath), {
       kind: "failure",
-      verdict: {
-        state: "notscanned", findings: 0,
-        detail: [
-          "This file changed and is not scanned: many files changed at once, more than watch mode scans.",
-          "Save it, or scan the watched folder, to scan it.",
-        ],
-      },
+      verdict: { state: "notscanned", findings: 0, detail },
     });
   }
 
