@@ -16,9 +16,10 @@ import { parseCliOutput } from "../core/parser";
 import { BawbelFileResult, ScanRequest } from "../core/types";
 import { ScanOutcome, summaryLine } from "../core/verdict";
 
-// ── Engine sets per mode ──────────────────────────────────────────────────────
-// auto + watch: fast engines only — invisible on any modern machine (~25ms)
-// full: all engines — user-initiated, shows progress
+// ── Engines ───────────────────────────────────────────────────────────────────
+// No scan passes a list of engines: a scan on save, a command, a folder scan and watch mode all run
+// every engine that is installed in the CLI. The lines below, which would limit some scans to
+// pattern and YARA, are commented out and stay so.
 // const ENGINES_FAST = "pattern,yara";
 // const ENGINES_FULL = undefined; // undefined = CLI default (all configured engines)
 

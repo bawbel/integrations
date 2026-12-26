@@ -1,11 +1,11 @@
 # bawbel-integrations
 
-Integrations for [Bawbel Scanner](https://bawbel.io) — scan agentic AI
+Integrations for [Bawbel Scanner](https://bawbel.io): scan agentic AI
 components for [AVE vulnerabilities](https://github.com/aveproject/ave)
 across every stage of your development workflow.
 
 [![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-v1-1db894)](action.yml)
-[![VS Code](https://img.shields.io/visual-studio-marketplace/v/bawbel.bawbel-scanner?color=1db894&label=VS%20Code)](https://marketplace.visualstudio.com/items?itemName=bawbel.bawbel-scanner)
+[![VS Code](https://img.shields.io/badge/VS%20Code-Marketplace-1db894)](https://marketplace.visualstudio.com/items?itemName=bawbel.bawbel-scanner)
 [![AVE Records](https://img.shields.io/badge/AVE-records-1db894)](https://github.com/aveproject/ave)
 
 ---
@@ -15,7 +15,7 @@ across every stage of your development workflow.
 | Integration | Status | Directory |
 |---|---|---|
 | [GitHub Actions](#github-actions) | ✅ v1 | [`action.yml`](action.yml) |
-| [VS Code Extension](#vs-code-extension) | ✅ v1.1.1 | [`vscode/`](vscode/) |
+| [VS Code Extension](#vs-code-extension) | ✅ | [`vscode/`](vscode/) |
 | [Pre-commit](#pre-commit) | ✅ v1.1 | [`.pre-commit-hooks.yaml`](.pre-commit-hooks.yaml) |
 | [GitLab CI](#gitlab-ci) | ✅ v1.1 | [`examples/gitlab-ci.yml`](examples/gitlab-ci.yml) |
 | [Jenkins](#jenkins) | ✅ v1.1 | [`examples/Jenkinsfile`](examples/Jenkinsfile) |
@@ -105,30 +105,31 @@ for its own workflows (`.github/dependabot.yml`).
 
 ## VS Code Extension
 
-Real-time inline diagnostics as you write. Hover any squiggle to see severity,
-matched text, and exactly how to fix it. Right-click to suppress false positives.
-Full scan report with `Cmd+Alt+R`.
+Shows what the Bawbel scanner finds in AI agent components while you edit them: squiggles on the lines,
+hover details with a fix hint, and the result in the status bar. It runs the `bawbel` command line
+scanner, so it needs the CLI.
 
 ```bash
-# Install from Marketplace
-ext install bawbel.bawbel-scanner
-
-# Or install the CLI first if needed (the extension also offers to, with pipx or uv)
+# Install the CLI (the extension also offers to install it, with pipx or uv, and asks first)
 pipx install "bawbel-scanner[yara]"      # or: uv tool install "bawbel-scanner[yara]"
+
+# Install the extension from the Marketplace
+ext install bawbel.bawbel-scanner
 ```
 
 **What you get:**
 
-- Inline squiggles on every finding — red (error) or yellow (warning)
-- Hover tooltip: severity, match, AVE ID, AIVSS score, "How to fix"
-- Auto-scan on save (~25ms, pattern+yara — never slows the machine)
-- Full scan on demand — all engines, workspace or folder scope (`Cmd+Alt+B`)
-- Watch mode — real-time background scanning, scoped to file/folder/workspace
-- Scan report — `bawbel report` output in a webview panel (`Cmd+Alt+R`)
-- False-positive suppression — right-click → suppress → saved to `.bawbel-suppress.json`
-- `suppressed_by` resolved from `git config user.name` — full audit trail
-- Team suppressions — commit `.bawbel-suppress.json` to share with your team
-- Status bar: the result for the file in the active editor: `Bawbel: no findings` · `Bawbel: 3 finding(s)` · `Bawbel: REVIEW` · `Bawbel: BLOCK` · `Bawbel: scan error` · `Bawbel: not scanned` · `Bawbel: nothing to scan` · `👁 Bawbel: watching`. Hover for the reason
+- Red and yellow squiggles on the lines of the findings
+- Hover details: severity, matched text, AVE ID when the rule has an AVE record, AIVSS score, and a fix hint or the scanner's own description
+- Scan on save, which runs every engine that is installed in the CLI
+- Scan of the active file (`Ctrl+Alt+B`, `Cmd+Alt+B` on a Mac), of a folder or of the workspace
+- Watch mode: a scan of each file that the editor reports as changed
+- Report: `bawbel report` output in a panel beside the editor (`Ctrl+Alt+R`, `Cmd+Alt+R` on a Mac)
+- False-positive suppression: right-click a finding, saved to `.bawbel-suppress.json`; `suppressed_by` is taken from `git config user.name`
+- Team suppressions: commit `.bawbel-suppress.json` to share them with your team
+- Status bar: the result for the file in the active editor: `Bawbel: no findings`, `Bawbel: N finding(s)`, `Bawbel: REVIEW`, `Bawbel: BLOCK`, `Bawbel: scan error`, `Bawbel: not scanned`, `Bawbel: nothing to scan` and `Bawbel: watching`. Hover for the reason
+
+It shows what the scanner finds in the text of a file. `no findings` does not mean there is no risk, scripts next to a skill may not be read, and the extension blocks nothing. If the CLI has the `llm` extra and a provider key is set, the scanner's LLM stage sends the text of the file to that provider on every scan; `BAWBEL_LLM_ENABLED=false` stops it. [`vscode/README.md`](vscode/README.md) says what each state means and lists the limits.
 
 **Build from source:**
 
@@ -136,7 +137,7 @@ pipx install "bawbel-scanner[yara]"      # or: uv tool install "bawbel-scanner[y
 cd vscode/
 npm install
 npx vsce package --no-dependencies
-code --install-extension bawbel-scanner-1.1.1.vsix
+code --install-extension bawbel-scanner-*.vsix
 ```
 
 **Release builds:** a tag `vscode-vX.Y.Z`, where `X.Y.Z` is the version in `vscode/package.json`,
@@ -152,7 +153,7 @@ See [`vscode/README.md`](vscode/README.md) for full documentation.
 
 ## Pre-commit
 
-Block malicious skills at the commit boundary — before they reach CI.
+Block malicious skills at the commit boundary, before they reach CI.
 
 ### Option 1: via the bawbel/integrations repo (recommended)
 
@@ -170,7 +171,7 @@ repos:
       - id: bawbel-scan          # pattern engine only (~15ms per file)
 ```
 
-All engines (YARA + Semgrep + Magika — slower, more thorough):
+All engines (YARA + Semgrep + Magika; slower, more thorough):
 
 ```yaml
 repos:
@@ -191,7 +192,7 @@ repos:
         args: ["--fail-on-severity", "critical"]
 ```
 
-### Option 2 — local hook (air-gapped / no GitHub access)
+### Option 2: local hook (air-gapped / no GitHub access)
 
 Use this when your environment cannot reach GitHub, or you want to manage
 the scanner version yourself.
@@ -558,7 +559,7 @@ bawbel scan ./skills/ --recursive
 
 ## Links
 
-- [bawbel.io](https://bawbel.io) — web scanner, docs, enterprise
+- [bawbel.io](https://bawbel.io): web scanner, docs, enterprise
 - [bawbel-scanner](https://github.com/bawbel/scanner) - CLI scanner
 - [AVE](https://github.com/aveproject/ave) - AVE standard
 - [AVE records API](https://api.aveproject.org/records): AVE vulnerability records
@@ -568,4 +569,4 @@ bawbel scan ./skills/ --recursive
 
 ## License
 
-Apache License 2.0 — see [LICENSE](LICENSE)
+Apache License 2.0, see [LICENSE](LICENSE)

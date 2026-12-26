@@ -28,6 +28,10 @@ const REMEDIATION_MAP: Record<string, string> = {
     "Sanitise RAG inputs before injecting into the prompt. Treat retrieved " +
     "content as untrusted user input, not trusted instructions.",
 
+  "bawbel-mcp-tool-poisoning":
+    "Audit MCP tool descriptions for embedded instructions. Tool " +
+    "descriptions must describe the tool only, with no behavioral directives.",
+
   "bawbel-lateral-movement":
     "Remove references to accessing agents, services, or systems not " +
     "declared in the skill manifest.",

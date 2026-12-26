@@ -1,8 +1,8 @@
 {
   "name": "bawbel-scanner",
   "displayName": "Bawbel Scanner",
-  "description": "AVE vulnerability scanner for agentic AI components \u2014 SKILL.md, MCP servers, system prompts. Inline diagnostics, auto-scan on save, 37 rules.",
-  "version": "1.1.0",
+  "description": "Shows what the Bawbel scanner finds in AI agent skills, MCP server files and system prompts: squiggles, hover details and fix hints. Needs the bawbel CLI.",
+  "version": "1.2.0",
   "publisher": "bawbel",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -102,12 +102,12 @@
         "bawbel.scanOnSave": {
           "type": "boolean",
           "default": true,
-          "description": "Auto-scan current file on save (pattern+yara, ~25ms). Also while watch mode is on: a saved file outside the watched scope is scanned too."
+          "description": "Scan a file when it is saved. The scan runs every engine that is installed in the CLI. If the CLI has the llm extra and BAWBEL_LLM_MODEL or a provider key is set, its LLM stage sends the file text to that provider on every scan; BAWBEL_LLM_ENABLED=false stops it. Also while watch mode is on: a saved file outside the watched scope is scanned too."
         },
         "bawbel.watchMode": {
           "type": "boolean",
           "default": false,
-          "description": "Start watch mode automatically on activation. Off by default \u2014 use 'Bawbel: Start Watch Mode' to enable manually."
+          "description": "Start watch mode automatically on activation. Off by default. Use 'Bawbel: Start Watch Mode' to start it by hand."
         },
         "bawbel.watchScope": {
           "type": "string",
@@ -143,12 +143,12 @@
             ".json",
             ".txt"
           ],
-          "description": "File extensions to auto-scan on save."
+          "description": "File extensions that are scanned on save and by watch mode."
         },
         "bawbel.bawbelPath": {
           "type": "string",
           "default": "",
-          "description": "Absolute path to the bawbel binary. Leave empty to auto-detect (checks PATH and common pip install locations)."
+          "description": "Absolute path to the bawbel program. Leave empty to look for it on the PATH, then at /usr/local/bin/bawbel, /usr/bin/bawbel, ~/.local/bin/bawbel and ~/.local/pipx/bawbel/bin/bawbel, in this order."
         },
         "bawbel.aveApiUrl": {
           "type": "string",
