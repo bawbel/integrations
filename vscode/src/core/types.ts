@@ -15,7 +15,7 @@
 
 export interface BawbelFinding {
   rule_id:     string;
-  ave_id:      string;
+  ave_id:      string | null;   // null for a rule that has no AVE record: never link to it
   title:       string;
   description: string;
   severity:    Severity;

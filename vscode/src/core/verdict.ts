@@ -230,7 +230,16 @@ export function verdictOf(result: BawbelFileResult, activeFindings: number): Ver
 
 // ── A scan request that gave no result ────────────────────────────────────────
 
+/** What scanners 1.3.0 to 1.5.0 print, with exit 0, for a folder with no file they can scan. */
+const NO_SCANNABLE_FILES = "No scannable files found.";
+
 function failureVerdict(outcome: ScanOutcome): Verdict {
+  if (outcome.exitCode === 0 && outcome.firstOutputLine.trim().toLowerCase() === NO_SCANNABLE_FILES.toLowerCase()) {
+    return {
+      state: "nothing", findings: 0,
+      detail: ["The scanner found no file it can scan in this target.", `It printed: ${NO_SCANNABLE_FILES}`],
+    };
+  }
   if (outcome.parseError === null && outcome.exitCode === 0) {
     return {
       state: "notscanned", findings: 0,

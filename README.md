@@ -128,7 +128,7 @@ pipx install "bawbel-scanner[yara]"      # or: uv tool install "bawbel-scanner[y
 - False-positive suppression — right-click → suppress → saved to `.bawbel-suppress.json`
 - `suppressed_by` resolved from `git config user.name` — full audit trail
 - Team suppressions — commit `.bawbel-suppress.json` to share with your team
-- Status bar: the result for the file in the active editor: `Bawbel: no findings` · `Bawbel: 3 finding(s)` · `Bawbel: REVIEW` · `Bawbel: BLOCK` · `Bawbel: scan error` · `Bawbel: not scanned` · `👁 Bawbel: watching`. Hover for the reason
+- Status bar: the result for the file in the active editor: `Bawbel: no findings` · `Bawbel: 3 finding(s)` · `Bawbel: REVIEW` · `Bawbel: BLOCK` · `Bawbel: scan error` · `Bawbel: not scanned` · `Bawbel: nothing to scan` · `👁 Bawbel: watching`. Hover for the reason
 
 **Build from source:**
 

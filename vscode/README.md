@@ -13,8 +13,8 @@ suppression, watch mode, and full scan reports — no extra config.
 
 - **Inline diagnostics** — red/yellow squiggles on finding lines
 - **Hover detail**: severity, matched text, AVE ID, AIVSS score, OWASP tags
-- **"How to fix"** — actionable remediation hint in every hover tooltip
-- **Status bar**: the result for the file in the active editor: `Bawbel: no findings` · `Bawbel: 3 finding(s)` · `Bawbel: REVIEW` · `Bawbel: BLOCK` · `Bawbel: scan error` · `Bawbel: not scanned` · `👁 Bawbel: watching`. Hover for the reason. REVIEW and BLOCK are the scanner's recommendation, which scanner 1.4.0 and later print
+- **"How to fix"**: a fix hint for the rules that have one, and for the others the scanner's own description of the finding, labelled "Guidance"
+- **Status bar**: the result for the file in the active editor: `Bawbel: no findings` · `Bawbel: 3 finding(s)` · `Bawbel: REVIEW` · `Bawbel: BLOCK` · `Bawbel: scan error` · `Bawbel: not scanned` · `Bawbel: nothing to scan` (a folder with no file the scanner can scan) · `👁 Bawbel: watching`. Hover for the reason. REVIEW and BLOCK are the scanner's recommendation, which scanner 1.4.0 and later print
 - **Auto-scan on save** — scans `.md .yaml .yml .json .txt` on every save (~25ms)
 - **Full scan** — all engines, workspace or folder scope, on demand
 - **Watch mode** — real-time background scanning, scoped to file / folder / workspace
@@ -109,6 +109,9 @@ AVE: AVE-2026-00004  |  AIVSS: 8.8/10  |  Engine: pattern
 OWASP: ASI01, ASI07
 Details: https://api.aveproject.org/records/AVE-2026-00004
 ```
+
+A finding of a rule that has no AVE record shows `Rule: <rule id>` in place of the `AVE:` line, has no
+`Details` link and no "View the record" action, and is offered the same quick fixes as any other finding.
 
 ---
 

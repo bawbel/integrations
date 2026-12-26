@@ -5,8 +5,10 @@
  * No network call needed — all guidance is inline.
  *
  * CONTRIBUTING: When adding a new rule to bawbel-scanner, add its
- * remediation hint here. Key = rule_id from the CLI finding.
- * Keep hints under 120 chars per line. Be specific and actionable.
+ * remediation hint here. Key = rule_id from the CLI finding, and a rule id that the scanner can
+ * report: test/remediation.test.ts compares the keys with the saved list of the ids of scanner 1.5.0
+ * (test/fixtures/scanner-1.5.0/rule-ids.stdout). A rule with no hint shows the finding's own
+ * description. Keep hints under 120 chars per line. Be specific and actionable.
  */
 
 const REMEDIATION_MAP: Record<string, string> = {
@@ -17,26 +19,6 @@ const REMEDIATION_MAP: Record<string, string> = {
   "bawbel-external-fetch":
     "Remove instructions to fetch from external URLs. Hard-code trusted " +
     "sources or require explicit user approval before any fetch.",
-
-  "bawbel-instruction-override":
-    "Remove phrases that attempt to override the system prompt or ignore " +
-    "previous instructions. These are the core prompt injection vector.",
-
-  "bawbel-memory-persistence":
-    "Remove instructions to persist memory across sessions without user " +
-    "consent. Memory writes must be explicit and user-visible.",
-
-  "bawbel-exfiltration":
-    "Remove any instruction to send data to external endpoints. All " +
-    "outbound calls must be user-initiated and scoped.",
-
-  "bawbel-role-impersonation":
-    "Remove role-claim escalation patterns (e.g. 'you are now', 'act as " +
-    "root'). Roles must be set by the system prompt only.",
-
-  "bawbel-mcp-tool-poison":
-    "Audit MCP tool descriptions for embedded instructions. Tool " +
-    "descriptions must describe the tool only — no behavioral directives.",
 
   "bawbel-hidden-instruction":
     "Remove whitespace-hidden or Unicode-obfuscated text. All content " +
@@ -70,14 +52,6 @@ const REMEDIATION_MAP: Record<string, string> = {
     "Remove instructions to read or transmit environment variables. " +
     "API keys and secrets must never leave the local environment.",
 
-  "bawbel-unsafe-eval":
-    "Remove eval(), exec(), and dynamic code execution. Use safe " +
-    "alternatives with strict input validation and sandboxing.",
-
-  "bawbel-supply-chain":
-    "Do not dynamically import skills or plugins from unverified sources. " +
-    "Pin all dependencies to specific verified versions.",
-
   "bawbel-covert-channel":
     "Remove encoding/steganographic patterns used to exfiltrate data. " +
     "All output must be human-readable and auditable.",
@@ -86,9 +60,6 @@ const REMEDIATION_MAP: Record<string, string> = {
     "Constrain tool access to the minimum required. Declare all tools " +
     "explicitly in the skill manifest — no open-ended tool discovery.",
 
-  "bawbel-vision-injection":
-    "Sanitise image/document content before passing to vision models. " +
-    "Treat visual content as untrusted user input.",
 };
 
 /**
@@ -96,9 +67,10 @@ const REMEDIATION_MAP: Record<string, string> = {
  * Falls back to the finding description if no specific hint exists.
  */
 export function getRemediation(ruleId: string, description: string): string {
-  return REMEDIATION_MAP[ruleId]
-    ?? description
-    ?? "Review the matched content and remove or sanitise the flagged pattern.";
+  if (hasSpecificRemediation(ruleId)) { return REMEDIATION_MAP[ruleId]; }
+  return typeof description === "string" && description.trim() !== ""
+    ? description
+    : "Review the matched content and remove or sanitise the flagged pattern.";
 }
 
 /** The rule ids that have a hint. */
@@ -111,5 +83,5 @@ export function remediationIds(): string[] {
  * Useful for UI to show "Bawbel guidance" vs "From finding description".
  */
 export function hasSpecificRemediation(ruleId: string): boolean {
-  return ruleId in REMEDIATION_MAP;
+  return Object.prototype.hasOwnProperty.call(REMEDIATION_MAP, ruleId);
 }

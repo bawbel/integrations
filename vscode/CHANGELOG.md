@@ -22,6 +22,23 @@
   second request while a question is still open says that it is waiting for an answer; "already
   running" is said only while the install command runs. With no CLI the tooltip named the command
   `Bawbel: Install CLI`; the command is `Bawbel: Install / Update CLI`.
+- A burst of changes that arrives while a scan runs no longer gets its old result back. Watch mode
+  removes the result of each file of a burst, so that the bar shows `not scanned` for it. A scan
+  that was running and covers one of those files (the file, or a folder above it) showed its result
+  afterwards, and the old result, such as `no findings`, came back. After such a scan the files it
+  covers are marked `not scanned` again.
+- A finding of a rule that has no AVE record (`ave_id` is `null`, as for `bawbel-action-required-run`
+  in scanner 1.5.0) showed `AVE: null` and a link to `/records/null`, and had no "Ignore this line" or
+  "Suppress" quick fix. It now shows `Rule: <rule id>`, no link, and its quick fixes.
+- The fix hints for eight rule ids that scanner 1.5.0 does not have are removed
+  (`bawbel-exfiltration`, `bawbel-instruction-override`, `bawbel-mcp-tool-poison`,
+  `bawbel-memory-persistence`, `bawbel-role-impersonation`, `bawbel-supply-chain`,
+  `bawbel-unsafe-eval`, `bawbel-vision-injection`). A rule with no hint shows the finding's own
+  description, labelled "Guidance", and the generic text when the description is empty.
+- A folder with no file the scanner can scan shows `nothing to scan`. It showed `scan error`,
+  because the scanner prints `No scannable files found.` and exits 0.
+- `Bawbel: Start Watch Mode` with no CLI asks to install, as `Bawbel: Scan Current File` does. It did
+  nothing and said nothing.
 - Watch mode shows results. It ran `bawbel scan --watch` and read the output one line at a time. The
   scanner prints the JSON over many lines after a text banner, and without its `watch` extra it
   stops with `watchdog not installed`, so no result was ever shown. Watch mode now uses the editor's
