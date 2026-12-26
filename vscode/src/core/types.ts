@@ -20,8 +20,8 @@ export interface BawbelFinding {
   description: string;
   severity:    Severity;
   aivss_score?: number;  // OWASP AIVSS score, 0.0-10.0
-  line:        number;
-  col?:        number;
+  line:        number | null;   // null for a finding with no line (the YARA engine reports some)
+  col?:        number | null;
   match?:      string;
   engine:      string;
   owasp?:      string[];
@@ -70,7 +70,7 @@ export type Severity = "CRITICAL" | "HIGH" | "MEDIUM" | "LOW";
 export interface Suppression {
   rule_id:        string;
   file:           string;   // relative to workspace root
-  line:           number;
+  line:           number | null;   // null: the whole file, for a finding with no line
   reason:         string;
   suppressed_at:  string;   // ISO 8601
   suppressed_by:  string;   // "vscode" | "cli" | username

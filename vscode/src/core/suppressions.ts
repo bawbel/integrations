@@ -12,6 +12,7 @@ import * as cp   from "child_process";
 import * as fs   from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
+import { sameLine } from "./findingId";
 import {
   BawbelFinding,
   Suppression,
@@ -99,7 +100,7 @@ export function isSuppressed(
   return suppressions.some(
     s => s.rule_id === finding.rule_id &&
          s.file    === rel             &&
-         s.line    === finding.line
+         sameLine(s.line, finding.line)
   );
 }
 
@@ -115,7 +116,7 @@ export async function addSuppression(
 
   // Idempotent — don't add duplicate
   const exists = suppressions.some(
-    s => s.rule_id === finding.rule_id && s.file === rel && s.line === finding.line
+    s => s.rule_id === finding.rule_id && s.file === rel && sameLine(s.line, finding.line)
   );
   if (exists) { return suppressions; }
 
@@ -125,7 +126,7 @@ export async function addSuppression(
   suppressions.push({
     rule_id:       finding.rule_id,
     file:          rel,
-    line:          finding.line,
+    line:          finding.line ?? null,   // null: the finding has no line, so it is suppressed in the whole file
     reason:        reason || "false positive",
     suppressed_at: new Date().toISOString(),
     suppressed_by: author,
@@ -141,7 +142,7 @@ export function removeSuppression(
 ): Suppression[] {
   const rel = toRelative(filePath);
   const updated = loadSuppressions().filter(
-    s => !(s.rule_id === finding.rule_id && s.file === rel && s.line === finding.line)
+    s => !(s.rule_id === finding.rule_id && s.file === rel && sameLine(s.line, finding.line))
   );
   saveSuppressions(updated);
   return updated;

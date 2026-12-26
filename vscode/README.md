@@ -142,6 +142,20 @@ and reviewable. Status bar count excludes suppressed findings.
 
 To remove: right-click the faded hint → **Remove suppression**.
 
+**Ignore this line.** Right-click a finding and choose **Ignore this line** to add a comment such as
+`<!-- bawbel-ignore: bawbel-shell-pipe -->` at the end of its line (the form follows the file type, for
+example `# bawbel-ignore: ...` in a `.yaml` file). The scanner reads that comment itself and does not report
+the finding, and the extension filters nothing: every finding that the scanner reports is shown. The scanner
+reads the file on disk, so the comment counts after you save. The extension does not save the file for you
+and starts no scan while the file has unsaved changes: the file shows `not scanned`, and the scan on save
+follows when you save (if `bawbel.scanOnSave` is on). A line that only ends with the plain text
+`bawbel-ignore`, not in a comment, is still reported by the scanner, and shown.
+
+**A finding with no line.** The YARA engine reports some findings with no line number. Such a finding is
+shown at the first line of the file, has no **Ignore this line**, and is suppressed for the whole file:
+**Suppress ... in this file** writes an entry with `"line": null` to `.bawbel-suppress.json`, and
+**Remove suppression** removes it.
+
 ---
 
 ## Configuration

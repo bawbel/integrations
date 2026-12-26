@@ -37,7 +37,9 @@ import {
   parseVersion,
   shouldWarnOlder,
 } from "./core/install";
+import { hasLine, placeOf, refOf } from "./core/findingId";
 import { InstallFlow } from "./core/installFlow";
+import { normalize } from "./core/paths";
 import { ScanQueue } from "./core/scanQueue";
 import { SCAN_FOLDER_BUTTON, WATCH_DELAY_MS, WATCH_LIMIT, burstMessage } from "./core/watchRules";
 import { addSuppression, removeSuppression, loadSuppressions, getSuppressFilePath } from "./core/suppressions";
@@ -143,9 +145,9 @@ function tellAboutBurst(files: string[]): void {
  * Files changed and are not scanned: their result and squiggles are removed, and the bar shows "not
  * scanned" for them. Also for files that a scan covered while the burst arrived: its result is old.
  */
-function markNotScanned(files: string[]): void {
+function markNotScanned(files: string[], reason?: string[]): void {
   for (const file of files) {
-    store.invalidate(file);
+    store.invalidate(file, reason);
     diagnostics.forget(file);
   }
   refreshStatusBar();
@@ -341,7 +343,7 @@ async function cmdShowReport(): Promise<void> {
 
 async function cmdSuppressFinding(filePath: string, finding: BawbelFinding): Promise<void> {
   const reason = await vscode.window.showInputBox({
-    prompt:      `Suppress ${finding.rule_id} on line ${finding.line} — why is this a false positive?`,
+    prompt:      `Suppress ${finding.rule_id} ${hasLine(finding) ? "on" : "in"} ${placeOf(finding)}: why is this a false positive?`,
     placeHolder: "e.g. documentation example, test fixture, intentional pattern",
     value:       "false positive",
   });
@@ -349,16 +351,16 @@ async function cmdSuppressFinding(filePath: string, finding: BawbelFinding): Pro
   await addSuppression(filePath, finding, reason);
   diagnostics.reRender(filePath);
   refreshStatusBar();
-  vscode.window.showInformationMessage(`Suppressed ${finding.rule_id}:${finding.line} — saved to ${SUPPRESS_FILE}`);
-  log.appendLine(`[suppress] ${finding.rule_id} in ${filePath}:${finding.line} — "${reason}"`);
+  vscode.window.showInformationMessage(`Suppressed ${refOf(finding)}: saved to ${SUPPRESS_FILE}`);
+  log.appendLine(`[suppress] ${finding.rule_id} in ${filePath}${hasLine(finding) ? `:${finding.line}` : ""}: "${reason}"`);
 }
 
 function cmdUnsuppressFinding(filePath: string, finding: BawbelFinding): void {
   removeSuppression(filePath, finding);
   diagnostics.reRender(filePath);
   refreshStatusBar();
-  vscode.window.showInformationMessage(`Suppression removed for ${finding.rule_id}:${finding.line}`);
-  log.appendLine(`[suppress] removed ${finding.rule_id} in ${filePath}:${finding.line}`);
+  vscode.window.showInformationMessage(`Suppression removed for ${refOf(finding)}`);
+  log.appendLine(`[suppress] removed ${finding.rule_id} in ${filePath}${hasLine(finding) ? `:${finding.line}` : ""}`);
 }
 
 function cmdShowSuppressions(): void {
@@ -367,7 +369,7 @@ function cmdShowSuppressions(): void {
   log.show(true);
   log.appendLine(`\n=== Active Suppressions (${SUPPRESS_FILE}) ===`);
   for (const s of suppressions) {
-    log.appendLine(`  ${s.file}:${s.line}  [${s.rule_id}]  reason: "${s.reason}"  (${s.suppressed_at.slice(0,10)})`);
+    log.appendLine(`  ${s.file}${typeof s.line === "number" ? `:${s.line}` : ""}  [${s.rule_id}]  reason: "${s.reason}"  (${s.suppressed_at.slice(0,10)})`);
   }
   log.appendLine(`Total: ${suppressions.length}`);
 }
@@ -384,15 +386,31 @@ function cmdOpenAveRecords(): void {
 
 // ── Event handlers ────────────────────────────────────────────────────────────
 
+/** True when the editor has the file open with changes that are not saved. */
+function hasUnsavedChanges(filePath: string): boolean {
+  const key = normalize(filePath);
+  return vscode.workspace.textDocuments.some(d => d.isDirty && normalize(d.uri.fsPath) === key);
+}
+
 async function cmdClearAndRescan(filePath: string): Promise<void> {
-  // Called after inline bawbel-ignore comment is inserted.
-  // Clears the stale diagnostic immediately, then re-scans so the
-  // CLI can confirm the suppression (once CLI supports ignore comments).
+  // Called after the quick fix "Ignore this line" has put a bawbel-ignore comment into the open document.
+  // The scanner reads the comment itself, but it reads the file on disk, so a scan before the document
+  // is saved would bring the old finding back. The extension does not save the file for the person.
+  // The squiggle goes at once.
   diagnostics.clearFile(filePath);
   refreshStatusBar();
 
-  // Small delay to let the WorkspaceEdit settle before re-scanning
+  // Small delay to let the WorkspaceEdit settle, so that the document shows whether it has unsaved changes
   await new Promise(resolve => setTimeout(resolve, 300));
+
+  if (hasUnsavedChanges(filePath)) {
+    // Start no scan. The file is not scanned, and the scan on save follows when the person saves.
+    markNotScanned([filePath], [
+      "This file has unsaved changes, so it was not scanned.",
+      "It is scanned when you save it, if bawbel.scanOnSave is on. Otherwise run Scan Current File.",
+    ]);
+    return;
+  }
   await runScan(autoScanRequest(filePath), false);
 }
 

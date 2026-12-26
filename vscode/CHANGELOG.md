@@ -22,6 +22,19 @@
   second request while a question is still open says that it is waiting for an answer; "already
   running" is said only while the install command runs. With no CLI the tooltip named the command
   `Bawbel: Install CLI`; the command is `Bawbel: Install / Update CLI`.
+- The quick fix **Ignore this line** no longer brings the finding back. It put the comment into the open
+  document and scanned the file on disk 300 ms later, which has no comment until the file is saved, so
+  the finding returned (measured with scanners 1.3.0 and 1.5.0, which read the comment themselves). With
+  unsaved changes the extension now starts no scan and does not save the file for you: the squiggle goes,
+  the file shows `not scanned`, and the scan on save follows. With no unsaved changes it scans as before.
+- The extension no longer hides findings itself. Its own ignore filter never matched a rule id or an AVE
+  id, and it hid every finding on a line that ends with the text `bawbel-ignore`, also as plain text,
+  which the scanner reports (REVIEW in 1.4.0 and 1.5.0). The scanner reads the comment, so a finding
+  that it reports is shown.
+- A finding with no line (the YARA engine reports some, with `"line": null`) got no quick fix. It now
+  gets **Suppress ... in this file**, not **Ignore this line**. Suppress and remove work for it, and no
+  prompt, message or list says `line null`. A suppression entry with `"line": null`, or with no `line`,
+  suppresses the finding of that rule that has no line.
 - A burst of changes that arrives while a scan runs no longer gets its old result back. Watch mode
   removes the result of each file of a burst, so that the bar shows `not scanned` for it. A scan
   that was running and covers one of those files (the file, or a folder above it) showed its result
