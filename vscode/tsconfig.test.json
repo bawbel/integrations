@@ -10,6 +10,7 @@
     "src/core/remediation.ts",
     "src/core/urls.ts",
     "src/core/types.ts",
+    "src/core/verdict.ts",
     "test/**/*.ts"
   ],
   "exclude": ["node_modules", ".vscode-test"]

@@ -36,7 +36,30 @@ export interface BawbelFileResult {
   has_error:      boolean;
   findings:       BawbelFinding[];
   error?:         string;
+
+  // Printed by bawbel-scanner 1.5.0. An older scanner prints some of them or none, so each is
+  // optional, and a missing one is a missing value, not an error.
+  recommendation?:        string | null;   // "ALLOW" | "REVIEW" | "BLOCK"; null when the scan failed
+  recommendation_reason?: string | null;
+  toxic_flows?:           ToxicFlow[];
+  suppressed_findings?:   BawbelFinding[];
+  engines_run?:           string[];
+  engines_degraded?:      EngineDegraded[];
 }
+
+export interface ToxicFlow {
+  flow_id?:  string;
+  title?:    string;
+  severity?: string;
+}
+
+export interface EngineDegraded {
+  engine: string;
+  reason: string;
+  detail: string | null;
+}
+
+export type Recommendation = "ALLOW" | "REVIEW" | "BLOCK";
 
 export type Severity = "CRITICAL" | "HIGH" | "MEDIUM" | "LOW";
 
@@ -69,13 +92,21 @@ export interface ScanRequest {
 
 // ── Extension State ───────────────────────────────────────────────────────────
 
+/** What a scan said about one file, or about a target that could not be scanned. */
+export type VerdictState =
+  | "notscanned"   // no result for it
+  | "nofindings"   // ALLOW, or an older scanner that printed no recommendation and no findings
+  | "findings"     // findings to show, from a scanner that printed no recommendation
+  | "review"       // the scanner recommends REVIEW
+  | "block"        // the scanner recommends BLOCK
+  | "error";       // the scan failed
+
 export type StatusState =
   | "idle"
   | "watching"
   | "scanning"
-  | "findings"
-  | "error"
-  | "installing";
+  | "installing"
+  | VerdictState;
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 

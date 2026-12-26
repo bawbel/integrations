@@ -1,0 +1,49 @@
+[
+  {
+    "file_path": "/work/empty.md",
+    "component_type": "skill",
+    "risk_score": 0.0,
+    "max_severity": null,
+    "recommendation": "REVIEW",
+    "recommendation_reason": null,
+    "scan_time_ms": 96,
+    "has_error": false,
+    "engines_run": [
+      "pattern"
+    ],
+    "engines_degraded": [
+      {
+        "engine": "yara",
+        "reason": "not_installed",
+        "detail": null
+      },
+      {
+        "engine": "semgrep",
+        "reason": "engine_error",
+        "detail": "E012"
+      },
+      {
+        "engine": "llm",
+        "reason": "no_api_key",
+        "detail": null
+      },
+      {
+        "engine": "magika",
+        "reason": "not_installed",
+        "detail": null
+      },
+      {
+        "engine": "sandbox",
+        "reason": "disabled_by_config",
+        "detail": null
+      }
+    ],
+    "metadata": {
+      "inference_usage": []
+    },
+    "coverage": null,
+    "findings": [],
+    "suppressed_findings": [],
+    "toxic_flows": []
+  }
+]
