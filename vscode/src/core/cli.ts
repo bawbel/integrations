@@ -3,7 +3,7 @@
  *
  * Responsible for:
  *   - Locating the bawbel binary (PATH, pip install locations, user config)
- *   - Installing bawbel-scanner via pip
+ *   - Installing bawbel-scanner with pipx or uv (plans come from core/install.ts)
  *   - Spawning scan processes and streaming output
  *
  * CONTRIBUTING: All process spawning goes through runCommand() or spawnWatch().
@@ -13,6 +13,7 @@
 import * as cp   from "child_process";
 import * as path from "path";
 import * as vscode from "vscode";
+import { EngineCheck, InstallPlan, checkEngines, installPlan } from "./install";
 import { OUTPUT_CHANNEL } from "./types";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -60,38 +61,42 @@ export async function findBawbel(): Promise<string | null> {
 }
 
 /**
- * Install bawbel-scanner via pip.
- * Returns true on success.
+ * Which of pipx and uv is there, as a plan for the install. null when neither answers `--version`:
+ * the caller then runs nothing. The tools are looked up on the PATH by name only.
  */
-export async function installBawbel(log: vscode.OutputChannel): Promise<boolean> {
-  const pipCandidates = ["pip3", "pip", "python3 -m pip", "python -m pip"];
+export async function detectInstallPlan(): Promise<InstallPlan | null> {
+  const pipx = (await runCommand("pipx", ["--version"])).code === 0;
+  const uv   = !pipx && (await runCommand("uv", ["--version"])).code === 0;
+  return installPlan({ pipx, uv });
+}
 
-  let pip: string | null = null;
-  for (const c of pipCandidates) {
-    const parts  = c.split(" ");
-    const result = await runCommand(parts[0], [...parts.slice(1), "--version"]);
-    if (result.code === 0) { pip = c; break; }
-  }
-
-  if (!pip) {
-    log.appendLine("[cli] ERROR: pip not found. Install Python 3.10+ and pip.");
-    return false;
-  }
-
-  log.appendLine(`[cli] Installing bawbel-scanner via ${pip}...`);
-  const parts  = pip.split(" ");
-  const result = await runCommand(
-    parts[0],
-    [...parts.slice(1), "install", "--upgrade", "bawbel-scanner"]
-  );
+/**
+ * Run the install command of a plan. The program and its arguments are the fixed text of the plan.
+ * Returns true when the command exited 0. That is not proof that the install is what was asked for:
+ * the caller checks the result with readEngineCheck().
+ */
+export async function installBawbel(log: vscode.OutputChannel, plan: InstallPlan): Promise<boolean> {
+  log.appendLine(`[cli] Running: ${plan.display}`);
+  const result = await runCommand(plan.command, plan.args);
 
   if (result.code === 0) {
-    log.appendLine("[cli] bawbel-scanner installed ✓");
+    log.appendLine(`[cli] ${plan.tool} finished with exit 0`);
     return true;
   }
 
-  log.appendLine(`[cli] Installation failed (exit ${result.code}):\n${result.stderr}`);
+  log.appendLine(`[cli] Install failed (exit ${result.code}):\n${lastChars(result.stderr)}`);
   return false;
+}
+
+/** Run `bawbel version` on the CLI the extension will use, and read the YARA line. */
+export async function readEngineCheck(bawbelPath: string, log: vscode.OutputChannel): Promise<EngineCheck> {
+  const result = await runCommand(bawbelPath, ["version"]);
+  log.appendLine(`[cli] ${bawbelPath} version (exit ${result.code}):\n${lastChars(result.stdout + result.stderr)}`);
+  return checkEngines(result.code === 0 ? result.stdout : "");
+}
+
+function lastChars(text: string, max: number = 2000): string {
+  return text.length > max ? `...${text.slice(-max)}` : text;
 }
 
 // ── Process Execution ─────────────────────────────────────────────────────────

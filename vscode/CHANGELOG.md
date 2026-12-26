@@ -7,6 +7,21 @@
   https://api.aveproject.org). A value that is not an http(s) URL falls back to the default.
 
 ### Fixed
+- `Bawbel: Install / Update CLI` and the install offered at start-up no longer run pip. pip stops
+  with `externally-managed-environment` on current Ubuntu Python, and a plain
+  `bawbel-scanner` has no YARA rules. The extension now uses pipx if it is present, else uv, and
+  runs `pipx install --force "bawbel-scanner[yara]"` or `uv tool install --force "bawbel-scanner[yara]"`,
+  with fixed arguments. `--force` is needed: a plain `pipx install` keeps an installation that is
+  already there and exits 0. The question before every install shows the exact command. With neither
+  tool nothing is run, and the command and https://bawbel.io/docs/#install are shown. After the install
+  the extension runs `bawbel version` and says so when YARA is not active, instead of reporting
+  success. It warns once per session when the CLI is older than 1.5.0.
+- A scan on save no longer asks to install the CLI, once for every save. With no CLI it does
+  nothing, and the status bar tooltip says how to install. Only the start-up
+  check and the commands Scan File, Scan Folder, Scan Workspace and Install / Update CLI ask. A
+  second request while a question is still open says that it is waiting for an answer; "already
+  running" is said only while the install command runs. With no CLI the tooltip named the command
+  `Bawbel: Install CLI`; the command is `Bawbel: Install / Update CLI`.
 - The status bar no longer says `clean`. It showed `✓ clean` at start, with the CLI missing, after
   a scan that failed, and for a result of REVIEW with no findings, because one number (the count of
   findings) decided. It now shows what the scanner said for the file in the active editor: no

@@ -331,7 +331,7 @@ export class ResultStore {
         state: "notscanned", count: 0,
         detail: [
           "The Bawbel CLI was not found.",
-          "Run the command \"Bawbel: Install CLI\", or set bawbel.bawbelPath.",
+          "Run the command \"Bawbel: Install / Update CLI\", or set bawbel.bawbelPath.",
         ],
       };
     }

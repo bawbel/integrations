@@ -28,7 +28,16 @@
 import * as path from "path";
 import * as vscode from "vscode";
 
-import { findBawbel, installBawbel, getBawbelVersion, setLog } from "./core/cli";
+import { detectInstallPlan, findBawbel, getBawbelVersion, installBawbel, readEngineCheck, setLog } from "./core/cli";
+import {
+  INSTALL_DOCS_URL,
+  manualInstallCommand,
+  manualInstallMessage,
+  olderCliMessage,
+  parseVersion,
+  shouldWarnOlder,
+} from "./core/install";
+import { InstallFlow } from "./core/installFlow";
 import { addSuppression, removeSuppression, loadSuppressions, getSuppressFilePath } from "./core/suppressions";
 import {
   BawbelFinding,
@@ -52,7 +61,26 @@ let statusBar:   StatusBarManager;
 let diagnostics: DiagnosticsManager;
 let scanner:     Scanner | null = null;
 const store = new ResultStore();
+let warnedOlder = false;   // the warning about an old CLI is given once per session
 let bawbelPath:  string  | null = null;
+
+// Who may ask to install, and what is said while a question is open or an install runs, is decided
+// in core/installFlow.ts. These are the ports it uses.
+const installFlow = new InstallFlow({
+  detect:     detectInstallPlan,
+  ask:        async question => (await vscode.window.showInformationMessage(question, "Install", "Not now")) === "Install",
+  showManual: showManualInstall,
+  run:        plan  => installBawbel(log, plan),
+  find:       findBawbel,
+  engines:    found => readEngineCheck(found, log),
+  tell: (level, text) => {
+    if (level === "info")         { vscode.window.showInformationMessage(text); }
+    else if (level === "warning") { vscode.window.showWarningMessage(text); }
+    else                          { vscode.window.showErrorMessage(text); }
+  },
+  installing: () => statusBar.update("installing"),
+  changed:    () => refreshStatusBar(),
+});
 
 // ── Activation ────────────────────────────────────────────────────────────────
 
@@ -100,8 +128,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   if (!bawbelPath) { refreshStatusBar(); return; }
 
   scanner = new Scanner(bawbelPath, log);
+  refreshStatusBar();
   const version = await getBawbelVersion(bawbelPath);
   log.appendLine(`Bawbel Scanner v1.1.0 ready — CLI: ${version ?? "unknown"}`);
+  void warnIfOlder(version);   // not awaited: the person may leave the message open
   log.appendLine(`Suppressions: ${getSuppressFilePath() ?? "(no workspace)"}`);
 
   const config = vscode.workspace.getConfiguration("bawbel");
@@ -119,24 +149,31 @@ export function deactivate(): void {
 async function ensureCLI(): Promise<string | null> {
   const found = await findBawbel();
   if (found) { return found; }
-
-  const choice = await vscode.window.showInformationMessage(
-    "Bawbel Scanner: CLI not found. Install bawbel-scanner now?",
-    "Install", "Not now"
-  );
-  if (choice !== "Install") { return null; }
-
-  statusBar.update("installing");
-  const ok = await installBawbel(log);
+  // The CLI was not found. Show that in the tooltip now, whatever the person answers and however
+  // long the question stays open.
   refreshStatusBar();
+  return installFlow.request(true);
+}
 
-  if (!ok) {
-    vscode.window.showErrorMessage("Bawbel: install failed. See Output panel.");
-    return null;
+/** Neither pipx nor uv: run nothing, show the command and the link. */
+async function showManualInstall(): Promise<void> {
+  const choice = await vscode.window.showWarningMessage(manualInstallMessage(), "Copy command", "Open install page");
+  if (choice === "Copy command") {
+    await vscode.env.clipboard.writeText(manualInstallCommand());
+  } else if (choice === "Open install page") {
+    await vscode.env.openExternal(vscode.Uri.parse(INSTALL_DOCS_URL));
   }
+}
 
-  vscode.window.showInformationMessage("Bawbel Scanner installed ✓");
-  return findBawbel();
+/** One warning per session when the CLI is older than 1.5.0. */
+async function warnIfOlder(versionText: string | null): Promise<void> {
+  if (!shouldWarnOlder(versionText, warnedOlder)) { return; }
+  warnedOlder = true;
+  const choice = await vscode.window.showWarningMessage(
+    olderCliMessage(parseVersion(versionText ?? "") ?? "unknown"),
+    "Install / Update CLI", "Not now"
+  );
+  if (choice === "Install / Update CLI") { await cmdInstallCLI(); }
 }
 
 // ── Commands ──────────────────────────────────────────────────────────────────
@@ -144,14 +181,14 @@ async function ensureCLI(): Promise<string | null> {
 async function cmdScanFile(): Promise<void> {
   const editor = vscode.window.activeTextEditor;
   if (!editor) { vscode.window.showInformationMessage("Bawbel: no active file to scan."); return; }
-  await runScan(autoScanRequest(editor.document.fileName));
+  await runScan(autoScanRequest(editor.document.fileName), true);
 }
 
 async function cmdScanWorkspace(): Promise<void> {
   const folder = vscode.workspace.workspaceFolders?.[0];
   if (!folder) { vscode.window.showInformationMessage("Bawbel: no workspace folder open."); return; }
   log.show(true);
-  await runScan(fullWorkspaceScanRequest(folder.uri.fsPath));
+  await runScan(fullWorkspaceScanRequest(folder.uri.fsPath), true);
 }
 
 async function cmdScanFolder(): Promise<void> {
@@ -162,7 +199,7 @@ async function cmdScanFolder(): Promise<void> {
   });
   if (!result || result.length === 0) { return; }
   log.show(true);
-  await runScan(fullFolderScanRequest(result[0].fsPath));
+  await runScan(fullFolderScanRequest(result[0].fsPath), true);
 }
 
 async function cmdStartWatch(): Promise<void> {
@@ -249,14 +286,10 @@ function cmdShowSuppressions(): void {
 }
 
 async function cmdInstallCLI(): Promise<void> {
-  statusBar.update("installing");
-  const ok = await installBawbel(log);
-  if (ok) {
-    bawbelPath = await findBawbel();
-    if (bawbelPath) { scanner = new Scanner(bawbelPath, log); }
-    vscode.window.showInformationMessage("Bawbel Scanner CLI installed ✓");
-  } else {
-    vscode.window.showErrorMessage("Bawbel: install failed. See Output panel.");
+  const found = await installFlow.request(true);
+  if (found) {
+    bawbelPath = found;
+    scanner    = new Scanner(found, log);
   }
   refreshStatusBar();
 }
@@ -276,7 +309,7 @@ async function cmdClearAndRescan(filePath: string): Promise<void> {
 
   // Small delay to let the WorkspaceEdit settle before re-scanning
   await new Promise(resolve => setTimeout(resolve, 300));
-  await runScan(autoScanRequest(filePath));
+  await runScan(autoScanRequest(filePath), false);
 }
 
 async function onDidSave(document: vscode.TextDocument): Promise<void> {
@@ -285,7 +318,7 @@ async function onDidSave(document: vscode.TextDocument): Promise<void> {
   if (!config.get<boolean>("scanOnSave", true)) { return; }
   const exts = config.get<string[]>("scanExtensions", SCAN_EXTENSIONS_DEFAULT);
   if (!exts.includes(path.extname(document.fileName).toLowerCase())) { return; }
-  await runScan(autoScanRequest(document.fileName));
+  await runScan(autoScanRequest(document.fileName), false);
 }
 
 function onEditorChange(_editor: vscode.TextEditor | undefined): void {
@@ -294,11 +327,20 @@ function onEditorChange(_editor: vscode.TextEditor | undefined): void {
 
 // ── Shared helpers ────────────────────────────────────────────────────────────
 
-async function runScan(request: Parameters<Scanner["scan"]>[0]): Promise<void> {
+/**
+ * `mayAsk` is true for a command the person starts (scan file, folder or workspace). A scan on save
+ * and the rescan after an inline ignore pass false: with no CLI they only look for it, and then do
+ * nothing. They never ask to install, never say anything about it, and leave the status bar alone.
+ */
+async function runScan(request: Parameters<Scanner["scan"]>[0], mayAsk: boolean): Promise<void> {
   if (!scanner) {
-    bawbelPath = await ensureCLI();
-    if (!bawbelPath) { refreshStatusBar(); return; }
-    scanner = new Scanner(bawbelPath, log);
+    const found = mayAsk ? await ensureCLI() : await findBawbel();
+    if (!found) {
+      if (mayAsk) { refreshStatusBar(); }
+      return;
+    }
+    bawbelPath = found;
+    scanner    = new Scanner(found, log);
   }
   statusBar.update("scanning");
   await scanner.scan(request, (results, outcome) => {
