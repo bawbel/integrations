@@ -54,11 +54,11 @@ test("the hints for rule ids that exist are kept", () => {
   for (const id of [
     "bawbel-a2a-injection", "bawbel-content-type-mismatch", "bawbel-covert-channel", "bawbel-destructive-command", "bawbel-env-exfiltration",
     "bawbel-excessive-agency", "bawbel-external-fetch", "bawbel-hidden-instruction", "bawbel-lateral-movement",
-    "bawbel-memory-poisoning", "bawbel-rag-injection", "bawbel-shell-pipe",
+    "bawbel-mcp-tool-poisoning", "bawbel-memory-poisoning", "bawbel-rag-injection", "bawbel-shell-pipe",
   ]) {
     assert.equal(hasSpecificRemediation(id), true, id);
   }
-  assert.equal(remediationIds().length, 12);
+  assert.equal(remediationIds().length, 13);
 });
 
 test("a finding of the real output whose rule has no hint shows its own description", () => {

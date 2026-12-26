@@ -1,5 +1,5 @@
 /**
- * extension.ts — Bawbel Scanner VS Code Extension v1.1.0
+ * extension.ts: Bawbel Scanner VS Code Extension v1.2.0
  *
  * This file is the ONLY entry point. It is intentionally thin:
  *   - Wires modules together
@@ -176,7 +176,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   );
 
   setLog(log);
-  log.appendLine("Bawbel Scanner v1.1.0 activating...");
+  log.appendLine("Bawbel Scanner v1.2.0 activating...");
 
   const codeActionProvider = vscode.languages.registerCodeActionsProvider(
     [
@@ -215,7 +215,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   refreshStatusBar();
   const version = await getBawbelVersion(bawbelPath);
-  log.appendLine(`Bawbel Scanner v1.1.0 ready — CLI: ${version ?? "unknown"}`);
+  log.appendLine(`Bawbel Scanner v1.2.0 ready (CLI: ${version ?? "unknown"})`);
   void warnIfOlder(version);   // not awaited: the person may leave the message open
   log.appendLine(`Suppressions: ${getSuppressFilePath() ?? "(no workspace)"}`);
 

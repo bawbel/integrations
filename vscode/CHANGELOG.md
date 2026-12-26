@@ -6,6 +6,23 @@
 - `bawbel.aveApiUrl` setting: the base URL for AVE record links (default
   https://api.aveproject.org). A value that is not an http(s) URL falls back to the default.
 
+### Changed
+- The README and the Marketplace description say what is true today. They give no count of rules and no
+  timing. They say that a scan runs every engine that is installed in the CLI, and that when the CLI has
+  the `llm` extra and `BAWBEL_LLM_MODEL` or a provider key is set, the scanner's LLM stage sends the
+  text of the file to that provider on every scan, including every scan on save;
+  `BAWBEL_LLM_ENABLED=false` stops it. They say how to install the CLI, what each state of the status bar means, and what the
+  extension does not do: it reports what the scanner finds in the text of a file, `no findings` does
+  not mean there is no risk, a script next to a skill may not be read, and it blocks nothing.
+- The Marketplace version badge is removed from the README: the service that drew it has retired it.
+  The hover example is the text that the extension shows for a real finding.
+- The settings say what they do. `bawbel.bawbelPath` names the places where the extension looks for
+  `bawbel`, `bawbel.scanOnSave` says that every installed engine runs and discloses the LLM stage, and
+  `bawbel.scanExtensions` says that watch mode uses it too.
+- The hint for `bawbel-mcp-tool-poisoning` is there, under the id that the scanner has. The hint that
+  was removed under the next heading was written for `bawbel-mcp-tool-poison`, which the scanner does
+  not have.
+
 ### Fixed
 - `Bawbel: Install / Update CLI` and the install offered at start-up no longer run pip. pip stops
   with `externally-managed-environment` on current Ubuntu Python, and a plain
