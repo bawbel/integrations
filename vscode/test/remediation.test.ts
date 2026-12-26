@@ -84,3 +84,8 @@ test("a rule id that is the name of a property of every object has no hint", () 
     assert.equal(getRemediation(id, "the finding description"), "the finding description", id);
   }
 });
+
+test("the text that a YARA rule with no description has is not shown as guidance", () => {
+  assert.match(getRemediation("AVE_ScopeCreep", "YARA rule matched"), /^Review the matched content/);
+  assert.equal(getRemediation("AVE_ScopeCreep", "Opens other files"), "Opens other files");
+});

@@ -62,7 +62,7 @@ const REMEDIATION_MAP: Record<string, string> = {
 
   "bawbel-excessive-agency":
     "Constrain tool access to the minimum required. Declare all tools " +
-    "explicitly in the skill manifest — no open-ended tool discovery.",
+    "explicitly in the skill manifest, with no open-ended tool discovery.",
 
 };
 
@@ -72,7 +72,9 @@ const REMEDIATION_MAP: Record<string, string> = {
  */
 export function getRemediation(ruleId: string, description: string): string {
   if (hasSpecificRemediation(ruleId)) { return REMEDIATION_MAP[ruleId]; }
-  return typeof description === "string" && description.trim() !== ""
+  const text = typeof description === "string" ? description.trim() : "";
+  // What scanners 1.3.0 to 1.5.0 print for a YARA rule that has no description: it says nothing.
+  return text !== "" && text !== "YARA rule matched"
     ? description
     : "Review the matched content and remove or sanitise the flagged pattern.";
 }

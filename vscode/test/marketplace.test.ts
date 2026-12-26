@@ -161,7 +161,7 @@ test("the LLM stage is disclosed: the file text is sent to the provider, and how
   assert.match(readme, /API key/i);
   assert.match(readme, /BAWBEL_LLM_MODEL/);
   assert.match(readme, /BAWBEL_LLM_MAX_CHARS/);
-  assert.match(readme, /every scan on save|each scan on save|every save/i);
+  assert.match(readme, /switches the stage off for every scan on save and for watch mode/i);
 });
 
 test("the extension is said to make no network request of its own", () => {
@@ -260,7 +260,7 @@ test("the README names the limit of watch mode that the code has", () => {
 test("the bawbelPath setting names every place that findBawbel() looks in, and not pip", () => {
   const source = read(ROOT, "src", "core", "cli.ts");
   const list = /const CANDIDATE_PATHS = \[([\s\S]*?)\];/.exec(source)?.[1] ?? "";
-  const candidates = [...list.matchAll(/["`]([^"`]+)["`]/g)].map(m => m[1].replace("${process.env.HOME}", "~"));
+  const candidates = [...list.matchAll(/["`]([^"`]+)["`]/g)].map(m => m[1].replace("${HOME}", "~"));
   assert.ok(candidates.length >= 4, `the candidate paths were not read: ${candidates}`);
   const description: string = manifest.contributes.configuration.properties["bawbel.bawbelPath"].description;
   for (const candidate of candidates) {
@@ -293,4 +293,16 @@ test("the hint for bawbel-mcp-tool-poisoning is there, with no em dash", () => {
   assert.match(hint, /MCP tool descriptions/);
   assert.match(hint, /describe the tool only/);
   assert.doesNotMatch(hint, /\u2014/);
+});
+
+// ── What a workspace may not decide ──────────────────────────────────────────
+
+test("the program to start and the address of the links are not read from a workspace", () => {
+  const settings = manifest.contributes.configuration.properties;
+  for (const name of ["bawbel.bawbelPath", "bawbel.aveApiUrl"]) { assert.equal(settings[name].scope, "machine", name); }
+});
+
+test("the extension does not run in a workspace that is not trusted, or that is not on disk", () => {
+  assert.equal(manifest.capabilities.untrustedWorkspaces.supported, false);
+  assert.equal(manifest.capabilities.virtualWorkspaces.supported, false);
 });

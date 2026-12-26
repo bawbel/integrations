@@ -19,7 +19,7 @@ import {
   SUPPRESS_FILE,
 } from "../core/types";
 import { aveRecordLink } from "../core/links";
-import { aveIdOf, findingId } from "../core/findingId";
+import { aveIdOf, findingId, hasLine } from "../core/findingId";
 import { isSameOrBelow } from "../core/paths";
 import { getRemediation, hasSpecificRemediation } from "../core/remediation";
 import { isSuppressed, loadSuppressions } from "../core/suppressions";
@@ -174,6 +174,7 @@ export class DiagnosticsManager {
       `${emoji} [${f.severity}] ${f.title}`,
       "",
       f.match   ? `Matched: "${f.match.slice(0, 100)}"` : "",
+      hasLine(f) ? undefined : "Where: in this file. The scanner gives no line for this finding, so it is shown at the first line. To hide it, use the quick fix Suppress.",
       "",
       `${fixLabel}:`,
       `  ${fix}`,
@@ -204,7 +205,7 @@ export class DiagnosticsManager {
   ): vscode.Diagnostic {
     const diag  = new vscode.Diagnostic(
       range,
-      `[Suppressed] ${f.rule_id} — ${f.title}\n` +
+      `[Suppressed] ${f.rule_id}: ${f.title}\n` +
       `Reason: see ${SUPPRESS_FILE}\n` +
       `Right-click → "Remove suppression" to re-enable.`,
       vscode.DiagnosticSeverity.Hint

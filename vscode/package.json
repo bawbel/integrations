@@ -34,6 +34,16 @@
   "engines": {
     "vscode": "^1.85.0"
   },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "The extension runs the bawbel program on the files of the workspace, so it starts after you trust the workspace."
+    },
+    "virtualWorkspaces": {
+      "supported": false,
+      "description": "The bawbel program reads files on disk."
+    }
+  },
   "main": "./out/extension.js",
   "activationEvents": [
     "onLanguage:markdown",
@@ -102,7 +112,7 @@
         "bawbel.scanOnSave": {
           "type": "boolean",
           "default": true,
-          "description": "Scan a file when it is saved. The scan runs every engine that is installed in the CLI. If the CLI has the llm extra and BAWBEL_LLM_MODEL or a provider key is set, its LLM stage sends the file text to that provider on every scan; BAWBEL_LLM_ENABLED=false stops it. Also while watch mode is on: a saved file outside the watched scope is scanned too."
+          "description": "Scan a file when it is saved. The scan runs every engine that is installed in the CLI, except the LLM stage, which sends the file text to a provider and runs only for a scan or report that you start; BAWBEL_LLM_ENABLED=false stops it there too. Also while watch mode is on: a saved file outside the watched scope is scanned too."
         },
         "bawbel.watchMode": {
           "type": "boolean",
@@ -147,15 +157,17 @@
         },
         "bawbel.bawbelPath": {
           "type": "string",
+          "scope": "machine",
           "default": "",
-          "description": "Absolute path to the bawbel program. Leave empty to look for it on the PATH, then at /usr/local/bin/bawbel, /usr/bin/bawbel, ~/.local/bin/bawbel and ~/.local/pipx/bawbel/bin/bawbel, in this order."
+          "description": "Absolute path to the bawbel program. Leave empty to look for it on the PATH, then at /usr/local/bin/bawbel, /usr/bin/bawbel, ~/.local/bin/bawbel and ~/.local/pipx/bawbel/bin/bawbel, in this order. On Windows the /usr paths are not used. This is read from your user settings, not from the settings of a workspace."
         },
         "bawbel.aveApiUrl": {
           "type": "string",
+          "scope": "machine",
           "default": "https://api.aveproject.org",
           "pattern": "^https?://",
           "patternErrorMessage": "Must be an http:// or https:// URL.",
-          "description": "Base URL of the AVE records API. Finding links open <base>/records/<AVE ID>. A value that is not an http(s) URL is ignored and the default is used."
+          "description": "Base URL of the AVE records API. Finding links open <base>/records/<AVE ID>. A value that is not an http(s) URL is ignored and the default is used. This is read from your user settings, not from the settings of a workspace."
         },
         "bawbel.showStatusBar": {
           "type": "boolean",

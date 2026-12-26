@@ -763,3 +763,62 @@ for (const [name, line] of [["line null", { line: null }], ["no line", {}]] as c
       assert.equal(diags.filter(d => d.severity !== 3).length, 3, "another finding was suppressed");
     }));
 }
+
+// ── The LLM stage, file names and the workspace ──────────────────────────────
+
+test("a scan on save and a scan of watch mode run with the LLM stage off", opts, () =>
+  withHost({}, async host => {
+    const file = host.write(path.join(host.ws, "SKILL.md"));
+    await host.save(file);
+    await waitFor(() => host.scans().length === 1, "the scan of the save");
+    await host.run("bawbel.startWatch");
+    host.watcher.fire("change", file);
+    await waitFor(() => host.scans().length === 2, "the scan of the watcher");
+    assert.deepEqual(host.llmSettings(), ["false false", "false false"]);
+  }));
+
+test("a scan that the person starts leaves the LLM stage as the environment has it", opts, () =>
+  withHost({}, async host => {
+    host.setActive(host.write(path.join(host.ws, "SKILL.md")));
+    await host.run("bawbel.scanFile");
+    await waitFor(() => host.scans().length === 1, "the scan");
+    await host.run("bawbel.scanWorkspace");
+    await waitFor(() => host.scans().length === 2, "the scan of the workspace");
+    assert.deepEqual(host.llmSettings(), ["unset unset", "unset unset"]);
+  }));
+
+test("a file name with shell characters is scanned as a file name", opts, () =>
+  withHost({}, async host => {
+    const file = host.write(path.join(host.ws, "a & touch owned; $(touch owned) `touch owned`.md"));
+    host.setActive(file);
+    await host.save(file);
+    await waitFor(() => host.scans().length === 1, "the scan");
+    assert.deepEqual(host.scans(), [`scan ${file} --format json`]);
+    assert.ok(!fs.existsSync(path.join(host.ws, "owned")) && !fs.existsSync("owned"), "the file name was run");
+  }));
+
+test("a git in the workspace is not run to find who suppressed a finding", opts, () =>
+  withHost({}, async host => {
+    const file = host.write(path.join(host.ws, "SKILL.md"), SHELL_PIPE);
+    fs.writeFileSync(path.join(host.ws, "git"), `#!/bin/sh\n: > "${host.ws}/ran"\n`, { mode: 0o755 });
+    await host.save(file);
+    await waitFor(() => host.diagnosticsFor(file).length > 0, "the finding");
+    const suppress = host.codeActionsFor(file).find(a => a.command?.command === "bawbel.suppressFinding");
+    assert.ok(suppress?.command, "no suppress action");
+    await host.run("bawbel.suppressFinding", ...(suppress.command.arguments ?? []));
+    assert.equal(host.suppressions()?.length, 1);
+    assert.ok(!fs.existsSync(path.join(host.ws, "ran")));
+  }));
+
+test("the hover of a finding with no line says where it is, and gives a hint when the rule has no description", opts, () =>
+  withHost({}, async host => {
+    const file = host.write(path.join(host.ws, "SKILL.md"), "# Skill\n\n[fixture: yara-line-null]\n");
+    await host.save(file);
+    await waitFor(() => host.diagnosticsFor(file).length > 0, "the findings");
+    const messages = (host.diagnosticsFor(file) as Array<{ message: string }>).map(d => d.message);
+    const noLine = messages.filter(m => m.includes("Engine: yara"));
+    assert.ok(noLine.length > 0, "no YARA finding");
+    for (const m of noLine) { assert.match(m, /Where: in this file\. The scanner gives no line/); }
+    for (const m of messages.filter(x => x.includes("Engine: pattern"))) { assert.doesNotMatch(m, /Where:/); }
+    for (const m of messages) { assert.doesNotMatch(m, /YARA rule matched/); }
+  }));

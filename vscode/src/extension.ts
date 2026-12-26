@@ -96,11 +96,11 @@ let burstMessageOpen = false;   // one message about a burst at a time
 const queue: ScanQueue = new ScanQueue({
   delayMs:      WATCH_DELAY_MS,
   limit:        WATCH_LIMIT,
-  scan: async request => {
+  scan: async (request, source) => {
     // the queue holds a request, not a CLI: the CLI is whatever the extension uses when it runs
     const run = scanner;
     if (!run) { return () => { /* no CLI, nothing to show */ }; }
-    const done = await run.scan(request);
+    const done = await run.scan(request, source === "command");
     return () => {
       store.record(request.target, done.results, done.outcome);
       diagnostics.applyResults(done.results);

@@ -8,11 +8,11 @@
  * Do NOT read the JSON file directly from other modules.
  */
 
-import * as cp   from "child_process";
 import * as fs   from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
 import { sameLine } from "./findingId";
+import { LIMITS, runProgram } from "./run";
 import {
   BawbelFinding,
   Suppression,
@@ -33,23 +33,19 @@ import {
  * No dependency on GitLens or any extension — plain git CLI call.
  */
 async function resolveGitUser(): Promise<string> {
-  const run = (cmd: string, args: string[]): Promise<string> =>
-    new Promise(resolve => {
-      const proc = cp.spawn(cmd, args, {
-        cwd:   vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
-        shell: process.platform === "win32",
-      });
-      let out = "";
-      proc.stdout.on("data", (d: Buffer) => { out += d.toString(); });
-      proc.on("error", ()  => resolve(""));
-      proc.on("close", ()  => resolve(out.trim()));
-    });
+  // `git -C <folder>`, not a working folder for the process: on Windows a program is looked for in
+  // its working folder first, and the workspace is not a place to take a program from.
+  const folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  const run = async (args: string[]): Promise<string> => {
+    const result = await runProgram("git", folder ? ["-C", folder, ...args] : args, { timeoutMs: LIMITS.short });
+    return result.code === 0 ? result.stdout.trim() : "";
+  };
 
   // Workspace-level first, then global
-  const name  = await run("git", ["config", "user.name"])
-             || await run("git", ["config", "--global", "user.name"]);
-  const email = await run("git", ["config", "user.email"])
-             || await run("git", ["config", "--global", "user.email"]);
+  const name  = await run(["config", "user.name"])
+             || await run(["config", "--global", "user.name"]);
+  const email = await run(["config", "user.email"])
+             || await run(["config", "--global", "user.email"]);
 
   if (name && email) { return `${name} <${email}>`; }
   if (name)          { return name; }
