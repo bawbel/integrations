@@ -109,8 +109,8 @@ function normaliseFileResult(
     findings:       Array.isArray(obj.findings) ? obj.findings as BawbelFinding[] : [],
     error:          obj.error ? String(obj.error) : undefined,
 
-    // Printed by scanner 1.5.0. An older scanner prints some or none of them. A value of the
-    // wrong type is a missing value.
+    // recommendation, engines_run and engines_degraded come from scanner 1.4.0, recommendation_reason
+    // from 1.5.0. An older scanner prints fewer of them. A value of the wrong type is a missing value.
     recommendation:        textOrNull(obj.recommendation),
     recommendation_reason: textOrNull(obj.recommendation_reason),
     toxic_flows:           toxicFlows(obj.toxic_flows),

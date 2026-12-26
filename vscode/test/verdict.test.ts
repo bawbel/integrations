@@ -289,3 +289,112 @@ test("the log line never says clean, and names REVIEW, BLOCK and failure", () =>
   assert.match(lines.block, /BLOCK/);
   assert.match(lines.error, /error/i);
 });
+
+// ── The newest outcome wins ──────────────────────────────────────────────────
+// A scan that fails after a good one replaces it: the file must not keep showing the old result.
+
+function scannedFile(name: string, file: string): BawbelFileResult {
+  return { ...result("scanner-1.5.0", name), file_path: file };
+}
+
+/** A store in which /work/a.md was scanned with ALLOW, and then the next scan of it went as `failure`. */
+function allowThenFailure(failure: ScanOutcome): ResultStore {
+  const store = new ResultStore();
+  store.record("/work/a.md", [scannedFile("allow", "/work/a.md")], outcome("/work/a.md", {}));
+  assert.equal(store.verdictForFile("/work/a.md", 0)?.state, "nofindings");
+  store.record("/work/a.md", [], failure);
+  return store;
+}
+
+function assertErrorEverywhere(store: ResultStore, pattern: RegExp): void {
+  const v = store.verdictForFile("/work/a.md", 0);
+  assert.equal(v?.state, "error");
+  assert.match(joined(v?.detail ?? []), pattern);
+  assert.equal(store.statusFor("/work/a.md", noCount, live).state, "error");
+  assert.equal(store.statusFor(undefined, noCount, live).state, "error");
+}
+
+test("ALLOW, then a scan that crashed with no output, is scan error", () => {
+  const store = allowThenFailure(outcome("/work/a.md", { exitCode: 139 }));
+  assertErrorEverywhere(store, /exit code 139/);
+});
+
+test("ALLOW, then the scanner's symlink refusal (text, no JSON), is scan error", () => {
+  const stdout = fixture("scanner-1.5.0", "error-symlink");
+  const { results, error } = parseCliOutput(stdout, "/work/a.md");
+  assert.deepEqual(results, []);
+  const store = allowThenFailure(outcome("/work/a.md", {
+    exitCode: 1, parseError: error, firstOutputLine: stdout.split("\n")[0],
+  }));
+  assertErrorEverywhere(store, /E005/);
+});
+
+test("ALLOW, then the file is deleted and the scanner rejects the path, is scan error", () => {
+  const store = allowThenFailure(outcome("/work/a.md", {
+    exitCode: 2, firstStderrLine: "Error: Invalid value for 'PATH': Path '/work/a.md' does not exist.",
+  }));
+  assertErrorEverywhere(store, /does not exist/);
+});
+
+test("ALLOW, then a scan that finds nothing it can scan, is not scanned", () => {
+  const store = allowThenFailure(outcome("/work/a.md", { exitCode: 0 }));
+  assert.equal(store.verdictForFile("/work/a.md", 0)?.state, "notscanned");
+  assert.equal(store.statusFor("/work/a.md", noCount, live).state, "notscanned");
+});
+
+test("after a failed scan, a good scan shows the new result again", () => {
+  const store = allowThenFailure(outcome("/work/a.md", { exitCode: 139 }));
+  store.record("/work/a.md", [scannedFile("review-unread-script", "/work/a.md")], outcome("/work/a.md", {}));
+  assert.equal(store.verdictForFile("/work/a.md", 0)?.state, "review");
+  const status = store.statusFor("/work/a.md", noCount, live);
+  assert.equal(status.state, "review");
+  assert.doesNotMatch(joined(status.detail), /scan error/);
+});
+
+test("a failed scan of a file does not change the result of another file", () => {
+  const store = new ResultStore();
+  store.record("/work/a.md", [scannedFile("allow", "/work/a.md")], outcome("/work/a.md", {}));
+  store.record("/work/b.md", [scannedFile("block-toxic-flow", "/work/b.md")], outcome("/work/b.md", {}));
+  store.record("/work/a.md", [], outcome("/work/a.md", { exitCode: 139 }));
+  assert.equal(store.verdictForFile("/work/a.md", 0)?.state, "error");
+  assert.equal(store.verdictForFile("/work/b.md", 5)?.state, "block");
+});
+
+test("a failed folder scan leaves the results of the single files in it as they were", () => {
+  const store = new ResultStore();
+  store.record("/work/a.md", [scannedFile("allow", "/work/a.md")], outcome("/work/a.md", {}));
+  store.record("/work/b.md", [scannedFile("block-toxic-flow", "/work/b.md")], outcome("/work/b.md", {}));
+  store.record("/work", [], outcome("/work", { exitCode: 2, firstStderrLine: "Error: something" }));
+  assert.equal(store.verdictForFile("/work/a.md", 0)?.state, "nofindings");
+  assert.equal(store.verdictForFile("/work/b.md", 5)?.state, "block");
+  assert.equal(store.verdictForFile("/work", 0)?.state, "error");
+  const status = store.statusFor("/work/a.md", noCount, live);
+  assert.equal(status.state, "nofindings");
+  assert.match(joined(status.detail), /1 scan error/);
+});
+
+test("a good folder scan after a failed one clears the failure of the folder", () => {
+  const store = new ResultStore();
+  store.record("/work", [], outcome("/work", { exitCode: 2 }));
+  assert.equal(store.verdictForFile("/work", 0)?.state, "error");
+  store.record("/work", [scannedFile("allow", "/work/a.md"), scannedFile("allow", "/work/b.md")], outcome("/work", {}));
+  assert.equal(store.verdictForFile("/work", 0), null);
+  assert.doesNotMatch(joined(store.statusFor("/work/a.md", noCount, live).detail), /scan error/);
+});
+
+// ── Where a field comes from ─────────────────────────────────────────────────
+
+test("the tooltip for a scanner that printed no recommendation says 1.4.0 is the first that does", () => {
+  for (const [name, active] of [["no-findings", 0], ["findings", 5]] as const) {
+    const v = verdictOf(result("scanner-1.3.0", name), active);
+    const text = joined(v.detail);
+    assert.match(text, /did not print a recommendation/, name);
+    assert.match(text, /1\.4\.0 or later/, name);
+    assert.doesNotMatch(text, /1\.5\.0/, name);
+  }
+});
+
+test("1.4.0 prints a recommendation, so its tooltip does not say that it printed none", () => {
+  const text = joined(verdictOf(result("scanner-1.4.0", "allow"), 0).detail);
+  assert.doesNotMatch(text, /did not print a recommendation/);
+});

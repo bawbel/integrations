@@ -37,8 +37,9 @@ export interface BawbelFileResult {
   findings:       BawbelFinding[];
   error?:         string;
 
-  // Printed by bawbel-scanner 1.5.0. An older scanner prints some of them or none, so each is
-  // optional, and a missing one is a missing value, not an error.
+  // recommendation, engines_run and engines_degraded come from bawbel-scanner 1.4.0 (1.3.0 prints
+  // none of them), recommendation_reason from 1.5.0. toxic_flows and suppressed_findings are printed
+  // by 1.3.0 too. Each is optional, and a missing one is a missing value, not an error.
   recommendation?:        string | null;   // "ALLOW" | "REVIEW" | "BLOCK"; null when the scan failed
   recommendation_reason?: string | null;
   toxic_flows?:           ToxicFlow[];

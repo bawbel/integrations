@@ -13,9 +13,11 @@
   findings (ALLOW), `REVIEW`, `BLOCK`, findings, scan error, or not scanned. The tooltip gives the
   reason, for example which script was not read, and which engines ran and which did not. The
   parser reads `recommendation`, `recommendation_reason`, `toxic_flows`, `suppressed_findings`,
-  `engines_run` and `engines_degraded`. Scanners older than 1.5.0 print some of them or none, and
-  still work: with no recommendation and no findings the label is `no findings` and the tooltip
-  says the scanner printed no recommendation.
+  `engines_run` and `engines_degraded`. The recommendation, `engines_run` and `engines_degraded`
+  come from scanner 1.4.0 and `recommendation_reason` from 1.5.0. A scanner that prints fewer of
+  them still works: with no recommendation and no findings the label is `no findings` and the
+  tooltip says the scanner printed no recommendation. The newest outcome for a file wins: after
+  a good scan, a scan that fails (a crash, a refused symlink, a deleted file) shows scan error.
 - Hover shows the OWASP AIVSS score (`aivss_score`) as `AIVSS: x/10`. It read the
   retired `cvss_ai` field, which bawbel-scanner no longer emits, and showed
   `CVSS-AI: undefined/10`.
