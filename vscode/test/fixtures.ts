@@ -16,6 +16,9 @@
 //   error-file-too-large   bawbel scan big.md --format json         an 11 MB file (limit 10 MB)
 //   error-symlink          bawbel scan link.md --format json        a symlink: text, no JSON, exit 1
 //
+//   version-yara          bawbel version, scanner 1.5.0 installed with the yara extra
+//   version-no-yara       bawbel version, the same scanner without it (also saved for 1.4.0 and 1.3.0)
+//
 // The files end in .stdout so that a scan of this repository does not read the matched text of the
 // hostile sample as a component.
 
