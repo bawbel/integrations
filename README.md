@@ -113,8 +113,8 @@ Full scan report with `Cmd+Alt+R`.
 # Install from Marketplace
 ext install bawbel.bawbel-scanner
 
-# Or install CLI first if needed
-pip install bawbel-scanner
+# Or install the CLI first if needed (the extension also offers to, with pipx or uv)
+pipx install "bawbel-scanner[yara]"      # or: uv tool install "bawbel-scanner[yara]"
 ```
 
 **What you get:**

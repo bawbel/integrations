@@ -22,17 +22,19 @@ suppression, watch mode, and full scan reports — no extra config.
 - **False-positive suppression** — right-click any squiggle → suppress → saves to `.bawbel-suppress.json`
 - **Team suppressions** — commit `.bawbel-suppress.json` and the whole team shares the same suppressions
 - **AVE record links**: click any finding code → full AVE record with IOCs and remediation
-- **Zero setup** — auto-installs `bawbel-scanner` on first activation
+- **Easy setup**: when the CLI is missing, offers to install `bawbel-scanner[yara]` with pipx or uv. It asks first and shows the exact command
 
 ---
 
 ## Requirements
 
-`bawbel-scanner` v1.0.0+ — auto-installed on first use.
+`bawbel-scanner`, 1.5.0 or later. The extension offers to install it with pipx or uv, and warns once per session when the CLI is older than 1.5.0. To install it yourself:
 
 ```bash
-pip install bawbel-scanner   # manual install if needed
+pipx install "bawbel-scanner[yara]"      # or: uv tool install "bawbel-scanner[yara]"
 ```
+
+The `yara` extra adds the YARA rules. After an install the extension runs `bawbel version` and says so when YARA is not active.
 
 ---
 
@@ -56,7 +58,7 @@ pip install bawbel-scanner   # manual install if needed
 | `Bawbel: Start Watch Mode` | — | Real-time background scanning |
 | `Bawbel: Stop Watch Mode` | — | Stop background scanning |
 | `Bawbel: Show Suppressions` | — | List all active suppressions in Output panel |
-| `Bawbel: Install / Update CLI` | — | (Re)install `bawbel-scanner` |
+| `Bawbel: Install / Update CLI` | none | (Re)install `bawbel-scanner[yara]` with pipx or uv, after asking. With neither tool it runs nothing and shows the command and a link |
 | `Bawbel: Open AVE records` | none | Open the AVE records API |
 
 Right-click any **folder** in Explorer → scan that folder.

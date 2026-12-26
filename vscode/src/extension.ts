@@ -28,7 +28,17 @@
 import * as path from "path";
 import * as vscode from "vscode";
 
-import { findBawbel, installBawbel, getBawbelVersion, setLog } from "./core/cli";
+import { detectInstallPlan, findBawbel, getBawbelVersion, installBawbel, readEngineCheck, setLog } from "./core/cli";
+import {
+  INSTALL_DOCS_URL,
+  afterInstall,
+  installQuestion,
+  manualInstallCommand,
+  manualInstallMessage,
+  olderCliMessage,
+  parseVersion,
+  shouldWarnOlder,
+} from "./core/install";
 import { addSuppression, removeSuppression, loadSuppressions, getSuppressFilePath } from "./core/suppressions";
 import {
   BawbelFinding,
@@ -52,6 +62,8 @@ let statusBar:   StatusBarManager;
 let diagnostics: DiagnosticsManager;
 let scanner:     Scanner | null = null;
 const store = new ResultStore();
+let installing  = false;   // an install is running: a second request is ignored
+let warnedOlder = false;   // the warning about an old CLI is given once per session
 let bawbelPath:  string  | null = null;
 
 // ── Activation ────────────────────────────────────────────────────────────────
@@ -100,8 +112,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   if (!bawbelPath) { refreshStatusBar(); return; }
 
   scanner = new Scanner(bawbelPath, log);
+  refreshStatusBar();
   const version = await getBawbelVersion(bawbelPath);
   log.appendLine(`Bawbel Scanner v1.1.0 ready — CLI: ${version ?? "unknown"}`);
+  void warnIfOlder(version);   // not awaited: the person may leave the message open
   log.appendLine(`Suppressions: ${getSuppressFilePath() ?? "(no workspace)"}`);
 
   const config = vscode.workspace.getConfiguration("bawbel");
@@ -119,24 +133,78 @@ export function deactivate(): void {
 async function ensureCLI(): Promise<string | null> {
   const found = await findBawbel();
   if (found) { return found; }
+  return installOrUpdateCLI();
+}
 
-  const choice = await vscode.window.showInformationMessage(
-    "Bawbel Scanner: CLI not found. Install bawbel-scanner now?",
-    "Install", "Not now"
-  );
-  if (choice !== "Install") { return null; }
-
-  statusBar.update("installing");
-  const ok = await installBawbel(log);
-  refreshStatusBar();
-
-  if (!ok) {
-    vscode.window.showErrorMessage("Bawbel: install failed. See Output panel.");
+/**
+ * Ask, run the install command, and check what it left behind. Returns the CLI the extension
+ * finds afterwards, or null. Nothing runs without a yes to a question that shows the exact command,
+ * and with neither pipx nor uv nothing runs at all.
+ */
+async function installOrUpdateCLI(): Promise<string | null> {
+  if (installing) {
+    vscode.window.showInformationMessage("Bawbel: an install is already running.");
     return null;
   }
+  installing = true;
+  try {
+    const plan = await detectInstallPlan();
+    if (!plan) {
+      await showManualInstall();
+      return null;
+    }
 
-  vscode.window.showInformationMessage("Bawbel Scanner installed ✓");
-  return findBawbel();
+    const choice = await vscode.window.showInformationMessage(installQuestion(plan), "Install", "Not now");
+    if (choice !== "Install") { return null; }
+
+    statusBar.update("installing");
+    const ok = await installBawbel(log, plan);
+    if (!ok) {
+      vscode.window.showErrorMessage(`Bawbel: the install command failed (${plan.display}). See the Output panel.`);
+      return null;
+    }
+
+    const found = await findBawbel();
+    if (!found) {
+      vscode.window.showWarningMessage(
+        `Bawbel: the install command finished (${plan.display}), but the extension cannot find bawbel. ` +
+        "Check that the folder where it installs programs is on the PATH."
+      );
+      return null;
+    }
+
+    const notice = afterInstall(await readEngineCheck(found, log), found);
+    if (notice.level === "info") {
+      vscode.window.showInformationMessage(notice.text);
+    } else {
+      vscode.window.showWarningMessage(notice.text);
+    }
+    return found;
+  } finally {
+    installing = false;
+    refreshStatusBar();
+  }
+}
+
+/** Neither pipx nor uv: run nothing, show the command and the link. */
+async function showManualInstall(): Promise<void> {
+  const choice = await vscode.window.showWarningMessage(manualInstallMessage(), "Copy command", "Open install page");
+  if (choice === "Copy command") {
+    await vscode.env.clipboard.writeText(manualInstallCommand());
+  } else if (choice === "Open install page") {
+    await vscode.env.openExternal(vscode.Uri.parse(INSTALL_DOCS_URL));
+  }
+}
+
+/** One warning per session when the CLI is older than 1.5.0. */
+async function warnIfOlder(versionText: string | null): Promise<void> {
+  if (!shouldWarnOlder(versionText, warnedOlder)) { return; }
+  warnedOlder = true;
+  const choice = await vscode.window.showWarningMessage(
+    olderCliMessage(parseVersion(versionText ?? "") ?? "unknown"),
+    "Install / Update CLI", "Not now"
+  );
+  if (choice === "Install / Update CLI") { await cmdInstallCLI(); }
 }
 
 // ── Commands ──────────────────────────────────────────────────────────────────
@@ -249,14 +317,10 @@ function cmdShowSuppressions(): void {
 }
 
 async function cmdInstallCLI(): Promise<void> {
-  statusBar.update("installing");
-  const ok = await installBawbel(log);
-  if (ok) {
-    bawbelPath = await findBawbel();
-    if (bawbelPath) { scanner = new Scanner(bawbelPath, log); }
-    vscode.window.showInformationMessage("Bawbel Scanner CLI installed ✓");
-  } else {
-    vscode.window.showErrorMessage("Bawbel: install failed. See Output panel.");
+  const found = await installOrUpdateCLI();
+  if (found) {
+    bawbelPath = found;
+    scanner    = new Scanner(found, log);
   }
   refreshStatusBar();
 }
