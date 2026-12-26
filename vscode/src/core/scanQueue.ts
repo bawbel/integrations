@@ -47,11 +47,12 @@ export interface QueueOptions {
   timers?:      Timers;
   /** Runs one scan. Resolves with what to show when the scan is done. */
   scan:         (request: ScanRequest, source: ScanSource) => Promise<() => void>;
-  /** The scan of the watched folder that replaces a burst of files, or null when nothing is watched. */
-  burstRequest: () => ScanRequest | null;
+  /** Before the change: the scan of the watched folder that replaces a burst of files. */
+  burstRequest?: () => ScanRequest | null;
   onStart?:     (request: ScanRequest, source: ScanSource) => void;
   onDone?:      (request: ScanRequest, source: ScanSource, shown: boolean) => void;
-  onBurst?:     (count: number, request: ScanRequest) => void;
+  /** The files that waited from the watcher when there were more than the limit. */
+  onBurst?:     (files: string[]) => void;
   onError?:     (request: ScanRequest, error: unknown) => void;
   /** Paths that were deleted while a scan ran, reported after its result is shown. */
   onRemoved?:   (paths: string[]) => void;
@@ -150,17 +151,17 @@ export class ScanQueue {
   private applyLimit(): void {
     const files = [...this.ready.values()].filter(e => e.source === "watch" && e.request.scope === "file");
     if (files.length <= this.options.limit) { return; }
-    const burst = this.options.burstRequest();
+    const burst = this.options.burstRequest?.() ?? null;
     if (!burst) { return; }
     for (const entry of files) { this.ready.delete(entry.key); }
     this.put(this.ready, { key: normalize(burst.target), request: burst, source: "watch" });
     this.log(`[queue] ${files.length} files changed at once, more than the limit of ${this.options.limit}: one scan of ${burst.target}`);
-    this.options.onBurst?.(files.length, burst);
+    this.options.onBurst?.(files.map(e => e.request.target));
   }
 
   /** A folder scan that has not started yet will read this file when it does. */
   private coveredByBurst(key: string): boolean {
-    const burst = this.options.burstRequest();
+    const burst = this.options.burstRequest?.() ?? null;
     if (!burst) { return false; }
     const folder = normalize(burst.target);
     return folder !== key && isSameOrBelow(key, folder) && (this.ready.has(folder) || this.grouping.has(folder));

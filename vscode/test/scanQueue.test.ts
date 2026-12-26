@@ -6,7 +6,8 @@
 //   - changes within the delay are grouped, and the newest request for a file wins
 //   - one scan runs at a time, and a request that arrives while it runs is kept and runs next
 //   - a command runs before a save, and a save before the watcher
-//   - more files waiting from the watcher than the limit become one scan of the watched folder
+//   - more files waiting from the watcher than the limit are not scanned: they are dropped and
+//     reported together, and saves and commands are not counted
 //   - a delete drops what waits for the file or folder, and a result that arrives for it is not shown
 //   - stopping the watcher drops what the watcher asked for; saves and commands are kept
 
@@ -57,7 +58,7 @@ function rig(overrides: Partial<QueueOptions> = {}) {
   const failers: Array<(e: Error) => void> = [];
   const shown: string[] = [];
   const done: Array<{ target: string; shown: boolean }> = [];
-  const bursts: Array<{ count: number; request: ScanRequest }> = [];
+  const bursts: string[][] = [];
   const errors: string[] = [];
   let active = 0;
   let mostActive = 0;
@@ -70,8 +71,7 @@ function rig(overrides: Partial<QueueOptions> = {}) {
       finishers.push(() => { active--; resolve(() => shown.push(request.target)); });
       failers.push((e: Error) => { active--; reject(e); });
     }),
-    burstRequest: () => ROOT,
-    onBurst: (count, request) => bursts.push({ count, request }),
+    onBurst: files => bursts.push(files),
     onDone: (request, _source, wasShown) => done.push({ target: request.target, shown: wasShown }),
     onError: (request, error) => errors.push(`${request.target}: ${(error as Error).message}`),
     ...overrides,
@@ -210,69 +210,78 @@ test("a scan that fails does not stop the queue", async () => {
 
 // ── The limit ────────────────────────────────────────────────────────────────
 
+const over = (n: number): string[] => Array.from({ length: n }, (_, i) => `/work/ws/f${i}.md`);
+
 test("up to the limit, the files from the watcher are scanned one by one", async () => {
   const r = rig();
-  for (let i = 0; i < LIMIT; i++) { r.queue.add(file(`/work/ws/f${i}.md`), "watch"); }
+  for (const t of over(LIMIT)) { r.queue.add(file(t), "watch"); }
   await r.timers.advance(DELAY);
   for (let i = 0; i < LIMIT; i++) { await r.finish(); }
   assert.equal(r.started.length, LIMIT);
   assert.deepEqual(r.bursts, []);
 });
 
-test("more files than the limit become one scan of the watched folder", async () => {
+test("more files than the limit are not scanned, and are reported together", async () => {
   const r = rig();
-  for (let i = 0; i < LIMIT + 1; i++) { r.queue.add(file(`/work/ws/f${i}.md`), "watch"); }
+  const targets = over(LIMIT + 1);
+  for (const t of targets) { r.queue.add(file(t), "watch"); }
   await r.timers.advance(DELAY);
-  assert.deepEqual(r.started.map(s => s.request), [ROOT]);
-  assert.deepEqual(r.bursts, [{ count: LIMIT + 1, request: ROOT }]);
-  await r.finish();
-  assert.equal(r.started.length, 1, "a file of the burst was scanned as well");
+  assert.deepEqual(r.started, [], "a scan started above the limit");
+  assert.deepEqual(r.bursts, [targets]);
+  assert.equal(r.queue.waiting, 0);
 });
 
-test("saves are not counted toward the limit", async () => {
+test("no scan of a folder is ever started above the limit", async () => {
+  const r = rig();
+  for (const t of over(LIMIT * 10)) { r.queue.add(file(t), "watch"); }
+  await r.timers.advance(DELAY * 3);
+  assert.deepEqual(r.started, []);
+  assert.equal(r.bursts.flat().length, LIMIT * 10);
+});
+
+test("a file over the limit that a save also asked for is still scanned", async () => {
+  const r = rig();
+  const targets = over(LIMIT + 2);
+  for (const t of targets) { r.queue.add(file(t), "watch"); }
+  r.queue.add(file(targets[0]), "save");
+  await r.timers.advance(DELAY);
+  assert.deepEqual(r.targets(), [targets[0]]);
+  assert.deepEqual(r.bursts, [targets.slice(1)]);
+});
+
+test("saves and commands are not counted toward the limit, and are never dropped by it", async () => {
   const r = rig();
   for (let i = 0; i < LIMIT * 2; i++) { r.queue.add(file(`/work/ws/s${i}.md`), "save"); }
+  r.queue.add(file("/work/ws/c.md"), "command");
   await r.timers.advance(DELAY);
-  for (let i = 0; i < LIMIT * 2; i++) { await r.finish(); }
-  assert.equal(r.started.length, LIMIT * 2);
+  for (let i = 0; i < LIMIT * 2 + 1; i++) { await r.finish(); }
+  assert.equal(r.started.length, LIMIT * 2 + 1);
   assert.deepEqual(r.bursts, []);
 });
 
-test("changes that arrive while the folder scan waits are covered by it", async () => {
+test("a change after a burst is scanned as usual", async () => {
+  const r = rig();
+  for (const t of over(LIMIT + 1)) { r.queue.add(file(t), "watch"); }
+  await r.timers.advance(DELAY);
+  r.queue.add(file("/work/ws/after.md"), "watch");
+  await r.timers.advance(DELAY);
+  assert.deepEqual(r.targets(), ["/work/ws/after.md"]);
+  assert.equal(r.bursts.length, 1);
+});
+
+test("files that wait while a scan runs count toward the limit", async () => {
   const r = rig();
   r.queue.add(file("/work/ws/running.md"), "command");
   await settle();
-  for (let i = 0; i < LIMIT + 1; i++) { r.queue.add(file(`/work/ws/f${i}.md`), "watch"); }
+  const targets = over(LIMIT + 1);
+  for (const t of targets.slice(0, 2)) { r.queue.add(file(t), "watch"); }
   await r.timers.advance(DELAY);
-  assert.equal(r.queue.waiting, 1);
-
-  r.queue.add(file("/work/ws/late.md"), "watch");
+  assert.deepEqual(r.bursts, [], "two files are not a burst");
+  for (const t of targets.slice(2)) { r.queue.add(file(t), "watch"); }
   await r.timers.advance(DELAY);
-  assert.equal(r.queue.waiting, 1, "a late change waits as a scan of its own");
-
+  assert.deepEqual(r.bursts, [targets]);
   await r.finish();
-  assert.deepEqual(r.started.map(s => s.request.target), ["/work/ws/running.md", "/work/ws"]);
-  await r.finish();
-  assert.equal(r.started.length, 2);
-});
-
-test("a change after the folder scan has started is scanned after it", async () => {
-  const r = rig();
-  for (let i = 0; i < LIMIT + 1; i++) { r.queue.add(file(`/work/ws/f${i}.md`), "watch"); }
-  await r.timers.advance(DELAY);
-  assert.deepEqual(r.targets(), ["/work/ws"]);
-  r.queue.add(file("/work/ws/after.md"), "watch");
-  await r.timers.advance(DELAY);
-  await r.finish();
-  assert.deepEqual(r.targets(), ["/work/ws", "/work/ws/after.md"]);
-});
-
-test("with nothing watched there is no folder to scan, and the files are scanned one by one", async () => {
-  const r = rig({ burstRequest: () => null });
-  for (let i = 0; i < LIMIT + 2; i++) { r.queue.add(file(`/work/ws/f${i}.md`), "watch"); }
-  await r.timers.advance(DELAY);
-  for (let i = 0; i < LIMIT + 2; i++) { await r.finish(); }
-  assert.equal(r.started.length, LIMIT + 2);
+  assert.deepEqual(r.targets(), ["/work/ws/running.md"]);
 });
 
 // ── Deleted files ────────────────────────────────────────────────────────────

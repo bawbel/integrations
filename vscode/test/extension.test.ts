@@ -8,7 +8,7 @@
 //   - a request is never dropped because a scan is running
 //   - a deleted file loses its result and its squiggles
 //   - "Stop Watch Mode" ends the watcher and the waiting scans
-//   - many changes at once become one scan of the watched folder
+//   - many changes at once are not scanned: the old results go, one message offers a folder scan
 //   - a CLI that a save found is not forgotten when the start-up question is answered "Not now"
 // Not VS Code: what the real file watcher reports is not tested here.
 
@@ -218,27 +218,145 @@ test("Stop Watch Mode ends the watcher and the waiting scans, and the running sc
 
 // ── Many changes at once ─────────────────────────────────────────────────────
 
-test("more changes than the limit become one scan of the watched folder, and the person is told", opts, () =>
+const BUTTON = "Scan folder";
+const burstMessages = (host: Host) => host.messages.filter(m => /changed at once/.test(m.text));
+
+/** Change `count` files in the workspace at once, as a branch switch does. */
+function changeMany(host: Host, count: number, name: string = "s"): string[] {
+  const files = Array.from({ length: count }, (_, i) => host.write(path.join(host.ws, `${name}${i}.md`)));
+  for (const f of files) { host.watcher.fire("change", f); }
+  return files;
+}
+
+test("more changes than the limit start no scan, and a changed file with an old result shows not scanned", opts, () =>
   withHost({}, async host => {
-    const count = WATCH_LIMIT * 2;
-    const files = Array.from({ length: count }, (_, i) => host.write(path.join(host.ws, `s${i}.md`)));
+    const old = host.write(path.join(host.ws, "old.md"));
+    const bad = host.hostile(path.join(host.ws, "bad.md"));
+    host.setActive(old);
+    await host.run("bawbel.scanFile");
+    host.setActive(bad);
+    await host.run("bawbel.scanFile");
+    await waitFor(() => host.scans().length === 2 && host.diagnosticsFor(bad).length > 0, "both results");
+    host.setActive(old);
+    assert.match(host.bar().text, /no findings/, "the old result is not there to start with");
     await host.run("bawbel.startWatch");
-    for (const f of files) { host.watcher.fire("change", f); }
-    await waitFor(() => host.scans().length >= 1, "a scan");
+    const before = host.scans().length;
+
+    host.watcher.fire("change", old);
+    host.watcher.fire("change", bad);
+    changeMany(host, WATCH_LIMIT);
     await sleep(GROUP);
 
-    assert.deepEqual(host.scans(), [`scan ${host.ws} --format json --recursive`]);
-    assert.ok(host.infoMessages().some(t => t.includes(String(count)) && t.includes(String(WATCH_LIMIT))),
-      `no message about ${count} files: ${host.infoMessages()}`);
+    assert.equal(host.scans().length, before, `a scan started: ${host.scans().slice(before)}`);
+    assert.match(host.bar().text, /not scanned/, "the bar still shows the old result of a changed file");
+    assert.doesNotMatch(host.bar().text, /no findings|watching/);
+    assert.equal(host.diagnosticsFor(bad).length, 0, "the squiggles of a changed file are still there");
+    host.setActive(bad);
+    assert.match(host.bar().text, /not scanned/);
   }));
 
-test("a file deleted while the folder scan runs has no result afterwards", opts, () =>
+test("a burst shows one message with the number of files and a button, and tells nothing else", opts, () =>
+  withHost({}, async host => {
+    await host.run("bawbel.startWatch");
+    const files = changeMany(host, WATCH_LIMIT + 5);
+    await sleep(GROUP);
+
+    const shown = burstMessages(host);
+    assert.equal(shown.length, 1, `messages: ${host.messages.map(m => m.text)}`);
+    assert.ok(shown[0].text.includes(String(files.length)), shown[0].text);
+    assert.ok(shown[0].text.includes(String(WATCH_LIMIT)), shown[0].text);
+    assert.deepEqual(shown[0].buttons, [BUTTON]);
+    assert.equal(host.scans().length, 0);
+  }));
+
+test("a second burst shows no second message while the first one is open", opts, () => {
+  const open: Array<(choice: string | undefined) => void> = [];
+  return withHost({
+    ask: (text, buttons) => buttons.includes(BUTTON) ? new Promise<string | undefined>(resolve => { open.push(resolve); }) : undefined,
+  }, async host => {
+    await host.run("bawbel.startWatch");
+    changeMany(host, WATCH_LIMIT + 1, "a");
+    await sleep(GROUP);
+    changeMany(host, WATCH_LIMIT + 1, "b");
+    await sleep(GROUP);
+    assert.equal(burstMessages(host).length, 1, "a second message was shown while the first was open");
+
+    open[0](undefined);   // the person closes the message
+    await sleep(50);
+    changeMany(host, WATCH_LIMIT + 1, "c");
+    await sleep(GROUP);
+    assert.equal(burstMessages(host).length, 2, "no message after the first was closed");
+    assert.equal(host.scans().length, 0);
+  });
+});
+
+test("the button scans the watched folder as a normal command, and nothing scans it before", opts, () => {
+  const open: Array<(choice: string | undefined) => void> = [];
+  return withHost({
+    ask: (_text, buttons) => buttons.includes(BUTTON) ? new Promise<string | undefined>(resolve => { open.push(resolve); }) : undefined,
+  }, async host => {
+    await host.run("bawbel.startWatch");
+    changeMany(host, WATCH_LIMIT + 1);
+    await sleep(GROUP);
+    assert.equal(host.scans().length, 0, "the folder was scanned before the button was pressed");
+    assert.equal(open.length, 1, "no message with the button");
+
+    open[0](BUTTON);
+    await waitFor(() => host.scans().length >= 1, "the scan of the folder");
+    await sleep(GROUP);
+    assert.deepEqual(host.scans(), [`scan ${host.ws} --format json --recursive`]);
+  });
+});
+
+test("a save after a burst is still scanned", opts, () =>
+  withHost({}, async host => {
+    const saved = host.write(path.join(host.outside, "saved.md"));
+    await host.run("bawbel.startWatch");
+    changeMany(host, WATCH_LIMIT + 1);
+    await sleep(GROUP);
+    await host.save(saved);
+    await waitFor(() => host.scans().length >= 1, "the scan of the save");
+    assert.deepEqual(host.scans(), [`scan ${saved} --format json`]);
+  }));
+
+test("a command after a burst is still scanned", opts, () =>
+  withHost({}, async host => {
+    const file = host.write(path.join(host.ws, "a.md"));
+    host.setActive(file);
+    await host.run("bawbel.startWatch");
+    changeMany(host, WATCH_LIMIT + 1);
+    await sleep(GROUP);
+    await host.run("bawbel.scanFile");
+    await waitFor(() => host.scans().length >= 1, "the scan of the command");
+    assert.deepEqual(host.scans(), [`scan ${file} --format json`]);
+  }));
+
+test("watch mode never scans a file in an ignored folder, in a burst or not", opts, () =>
+  withHost({}, async host => {
+    const ignored = Array.from({ length: WATCH_LIMIT * 5 }, (_, i) => host.write(path.join(host.ws, "node_modules", `pkg${i % 7}`, `f${i}.md`)));
+    const kept = Array.from({ length: 3 }, (_, i) => host.write(path.join(host.ws, "docs", `n${i}.md`)));
+    await host.run("bawbel.startWatch");
+
+    for (const f of [...ignored, ...kept]) { host.watcher.fire("change", f); }
+    await waitFor(() => host.scans().length >= 3, "the scans of the three files");
+    await sleep(GROUP);
+    assert.deepEqual(host.scans().sort(), kept.map(f => `scan ${f} --format json`).sort());
+    assert.equal(burstMessages(host).length, 0, "files in ignored folders were counted as a burst");
+
+    const before = host.scans().length;
+    for (const f of [...ignored, ...changeMany(host, WATCH_LIMIT + 1)]) { host.watcher.fire("change", f); }
+    await sleep(GROUP);
+    assert.equal(host.scans().length, before, `scans in a burst: ${host.scans().slice(before)}`);
+    assert.ok(host.scans().every(c => !c.includes("node_modules") && !c.includes("--recursive")), `scans: ${host.scans()}`);
+  }));
+
+test("a file deleted while a scan of its folder runs has no result afterwards", opts, () =>
   withHost({ scanMs: 700 }, async host => {
-    const files = Array.from({ length: WATCH_LIMIT + 1 }, (_, i) => host.write(path.join(host.ws, `s${i}.md`)));
+    const files = Array.from({ length: 3 }, (_, i) => host.write(path.join(host.ws, `s${i}.md`)));
     const gone = host.hostile(path.join(host.ws, "gone.md"));
     host.setActive(gone);
     await host.run("bawbel.startWatch");
-    for (const f of [...files, gone]) { host.watcher.fire("change", f); }
+    await host.run("bawbel.scanWorkspace");
     await waitFor(() => host.scans().length === 1, "the folder scan to start");
 
     fs.rmSync(gone);
@@ -246,6 +364,7 @@ test("a file deleted while the folder scan runs has no result afterwards", opts,
     await sleep(1500);   // the folder scan ends, and its result is shown
 
     assert.equal(host.scans().length, 1);
+    assert.ok(host.diagnosticsFor(files[0]).length === 0);
     assert.equal(host.diagnosticsFor(gone).length, 0, "the deleted file got its squiggles back from the folder scan");
     assert.match(host.bar().text, /watching/, "the bar still shows a result for the deleted file");
   }));
@@ -257,6 +376,7 @@ test("changes up to the limit are scanned one by one", opts, () =>
     for (const f of files) { host.watcher.fire("change", f); }
     await waitFor(() => host.scans().length >= WATCH_LIMIT, "every scan", 10000);
     assert.deepEqual(host.scans().sort(), files.map(f => `scan ${f} --format json`).sort());
+    assert.equal(burstMessages(host).length, 0);
   }));
 
 // ── A CLI that was found stays found ─────────────────────────────────────────

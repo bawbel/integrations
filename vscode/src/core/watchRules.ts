@@ -45,6 +45,9 @@ export function literalGlob(name: string): string {
   return name.replace(/[*?[\]{}]/g, "[$&]");
 }
 
+/** The button of the message about a burst. */
+export const SCAN_FOLDER_BUTTON = "Scan folder";
+
 /** What the person is told when a burst of changes is scanned as one folder scan. */
 export function burstMessage(count: number, folder: string): string {
   return (

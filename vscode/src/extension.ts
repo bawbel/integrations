@@ -107,7 +107,7 @@ const queue: ScanQueue = new ScanQueue({
   // a watcher scan of one file is quick: the bar stays as it is. Anything else shows "scanning".
   onStart:      (request, source) => { if (source !== "watch" || request.scope !== "file") { statusBar.update("scanning"); } },
   onDone:       () => refreshStatusBar(),
-  onBurst:      (count, request) => { vscode.window.showInformationMessage(burstMessage(count, request.target)); },
+  onBurst:      files => { const folder = watch.burstRequest(); if (folder) { vscode.window.showInformationMessage(burstMessage(files.length, folder.target)); } },
   onError:      (request, error) => log.appendLine(`[scanner] ${request.target}: ${String(error)}`),
   onRemoved:    paths => paths.forEach(forgetPath),
   log:          line => log.appendLine(line),

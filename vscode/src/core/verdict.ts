@@ -308,6 +308,9 @@ export class ResultStore {
     }
   }
 
+  /** A file changed and is not going to be scanned. Before the change: its old result stays. */
+  invalidate(_filePath: string): void { /* nothing is changed */ }
+
   /**
    * Forget what is stored for a path and for everything below it: a deleted file, or a deleted
    * folder. A folder with a similar name is not below it.

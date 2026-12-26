@@ -7,6 +7,7 @@ import {
   IGNORED_FOLDERS,
   WATCH_DELAY_MS,
   WATCH_LIMIT,
+  SCAN_FOLDER_BUTTON,
   burstMessage,
   isWatched,
   literalGlob,
@@ -79,11 +80,17 @@ test("the delay and the limit are the proposed 500 ms and 20 files", () => {
   assert.equal(WATCH_LIMIT, 20);
 });
 
-test("the burst message says how many files, the limit, the folder and that it is one scan", () => {
+test("the burst message says how many files, the limit, that they were not scanned, and which folder", () => {
   const text = burstMessage(312, "/work/ws");
   assert.match(text, /312 files/);
   assert.match(text, /limit of 20/);
+  assert.match(text, /not scanned/i);
+  assert.match(text, /old results/i);
   assert.match(text, /\/work\/ws/);
-  assert.match(text, /one scan/i);
+  assert.doesNotMatch(text, /one scan of/i, "the message still promises a folder scan");
   assert.doesNotMatch(text, /\u2014/);
+});
+
+test("the button of the burst message is Scan folder", () => {
+  assert.equal(SCAN_FOLDER_BUTTON, "Scan folder");
 });
