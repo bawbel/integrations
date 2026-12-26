@@ -1,0 +1,13 @@
+[
+  {
+    "file_path": "/work/SKILL.md",
+    "component_type": "skill",
+    "risk_score": 0.0,
+    "max_severity": null,
+    "scan_time_ms": 19,
+    "has_error": false,
+    "findings": [],
+    "suppressed_findings": [],
+    "toxic_flows": []
+  }
+]

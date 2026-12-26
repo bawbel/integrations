@@ -16,6 +16,7 @@ import * as path from "path";
 import * as vscode from "vscode";
 import { BawbelFinding, SUPPRESS_FILE } from "../core/types";
 import { aveRecordLink } from "../core/links";
+import { aveIdOf, findingId, hasLine } from "../core/findingId";
 import { isSuppressed, loadSuppressions } from "../core/suppressions";
 import { DiagnosticsManager } from "./diagnostics";
 
@@ -33,8 +34,9 @@ import { DiagnosticsManager } from "./diagnostics";
  *   .js/.ts     →  // bawbel-ignore: rule_id
  *   .json       →  (no comment syntax — falls back to JSON suppression)
  *
- * Note: CLI v1.0.0 does not parse these comments yet. The extension
- * filters them client-side. CLI support planned for v1.1.0.
+ * The scanner reads these comments itself (measured with 1.3.0, 1.4.0 and 1.5.0): it does not report
+ * a finding on a line that ends with one, and lists it in `suppressed_findings`. It reads the file on
+ * disk, so the comment counts after the document is saved.
  */
 function buildIgnoreComment(filePath: string, ruleId: string): string {
   const ext = path.extname(filePath).toLowerCase();
@@ -74,13 +76,14 @@ export class BawbelCodeActionProvider implements vscode.CodeActionProvider {
     for (const diag of context.diagnostics) {
       if (diag.source !== "Bawbel") { continue; }
 
-      const aveId   = typeof diag.code === "object" ? String(diag.code.value) : "";
+      // the code is the AVE id with a link, or the rule id of a finding that has no AVE record
+      const code    = typeof diag.code === "object" ? String(diag.code.value) : String(diag.code ?? "");
       const line    = diag.range.start.line + 1;
 
-      // Find matching cached finding
-      const finding = this.diagnosticsManager
-        .getCachedFindings(filePath)
-        .find(f => f.ave_id === aveId && f.line === line);
+      // Find matching cached finding. A finding with no line is shown at the first line.
+      const sameId  = this.diagnosticsManager.getCachedFindings(filePath).filter(f => findingId(f) === code);
+      const finding = sameId.find(f => hasLine(f) && f.line === line)
+                   ?? sameId.find(f => !hasLine(f) && line === 1);
 
       if (!finding) { continue; }
 
@@ -88,9 +91,10 @@ export class BawbelCodeActionProvider implements vscode.CodeActionProvider {
 
       if (!suppressed) {
         // ── Option 1: Inline comment suppression (preferred) ─────────────
-        // Inserts <!-- bawbel-ignore: rule_id --> on the line above the finding.
+        // Appends <!-- bawbel-ignore: rule_id --> to the end of the line of the finding.
         // Robust — survives line number shifts as the file changes.
-        if (supportsInline) {
+        // Only for a finding that has a line: a finding with no line is in the whole file.
+        if (supportsInline && hasLine(finding)) {
           const ignoreComment = buildIgnoreComment(filePath, finding.rule_id);
 
           // Append to END of the finding line — matches CLI spec:
@@ -100,15 +104,16 @@ export class BawbelCodeActionProvider implements vscode.CodeActionProvider {
           const lineEnd      = new vscode.Position(findingLine, lineText.length);
 
           const inlineSuppress       = new vscode.CodeAction(
-            `$(circle-slash) Ignore this line — ${finding.rule_id}`,
+            `Ignore this line: ${finding.rule_id}`,
             vscode.CodeActionKind.QuickFix
           );
           inlineSuppress.edit        = new vscode.WorkspaceEdit();
           inlineSuppress.edit.insert(document.uri, lineEnd, ignoreComment);
           inlineSuppress.diagnostics = [diag];
           inlineSuppress.isPreferred = true;
-          // Clear diagnostic client-side — CLI v1.0.0 does not parse
-          // ignore comments yet, so we suppress in the extension.
+          // The comment is in the editor, not on the disk, and the scanner reads the disk: the
+          // command removes the squiggle, starts no scan while the document has unsaved changes,
+          // and the scan on save reads the comment.
           inlineSuppress.command = {
             command:   "bawbel.clearAndRescan",
             title:     "Clear diagnostic",
@@ -121,9 +126,11 @@ export class BawbelCodeActionProvider implements vscode.CodeActionProvider {
         // Saves to .bawbel-suppress.json. Good for JSON files or when
         // inline comments are not appropriate.
         const jsonSuppress        = new vscode.CodeAction(
-          supportsInline
-            ? `$(shield) Suppress in ${SUPPRESS_FILE} (line-based)`
-            : `$(circle-slash) Suppress false positive — ${finding.rule_id}`,
+          !hasLine(finding)
+            ? `Suppress ${finding.rule_id} in this file (${SUPPRESS_FILE})`
+            : supportsInline
+              ? `Suppress in ${SUPPRESS_FILE} (line-based)`
+              : `Suppress false positive: ${finding.rule_id}`,
           vscode.CodeActionKind.QuickFix
         );
         jsonSuppress.command      = {
@@ -138,7 +145,7 @@ export class BawbelCodeActionProvider implements vscode.CodeActionProvider {
       } else {
         // ── Remove JSON suppression ───────────────────────────────────────
         const unsuppress       = new vscode.CodeAction(
-          `$(circle-slash) Remove suppression — ${finding.rule_id}`,
+          `Remove suppression: ${finding.rule_id}`,
           vscode.CodeActionKind.QuickFix
         );
         unsuppress.command     = {
@@ -150,17 +157,21 @@ export class BawbelCodeActionProvider implements vscode.CodeActionProvider {
         actions.push(unsuppress);
       }
 
-      // ── AVE record link, always shown ─────────────────────────────────
-      const details       = new vscode.CodeAction(
-        `$(link-external) View the ${aveId} record`,
-        vscode.CodeActionKind.Empty
-      );
-      details.command     = {
-        command:   "vscode.open",
-        title:     "Open AVE record",
-        arguments: [vscode.Uri.parse(aveRecordLink(aveId))],
-      };
-      actions.push(details);
+      // ── AVE record link: only for a finding that has an AVE record ───
+      const aveId = aveIdOf(finding);
+      const link  = aveRecordLink(aveId);
+      if (aveId !== null && link !== null) {
+        const details       = new vscode.CodeAction(
+          `View the ${aveId} record`,
+          vscode.CodeActionKind.Empty
+        );
+        details.command     = {
+          command:   "vscode.open",
+          title:     "Open AVE record",
+          arguments: [vscode.Uri.parse(link)],
+        };
+        actions.push(details);
+      }
     }
 
     return actions;

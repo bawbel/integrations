@@ -8,10 +8,11 @@
  * Do NOT read the JSON file directly from other modules.
  */
 
-import * as cp   from "child_process";
 import * as fs   from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
+import { sameLine } from "./findingId";
+import { LIMITS, runProgram } from "./run";
 import {
   BawbelFinding,
   Suppression,
@@ -32,23 +33,19 @@ import {
  * No dependency on GitLens or any extension — plain git CLI call.
  */
 async function resolveGitUser(): Promise<string> {
-  const run = (cmd: string, args: string[]): Promise<string> =>
-    new Promise(resolve => {
-      const proc = cp.spawn(cmd, args, {
-        cwd:   vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
-        shell: process.platform === "win32",
-      });
-      let out = "";
-      proc.stdout.on("data", (d: Buffer) => { out += d.toString(); });
-      proc.on("error", ()  => resolve(""));
-      proc.on("close", ()  => resolve(out.trim()));
-    });
+  // `git -C <folder>`, not a working folder for the process: on Windows a program is looked for in
+  // its working folder first, and the workspace is not a place to take a program from.
+  const folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  const run = async (args: string[]): Promise<string> => {
+    const result = await runProgram("git", folder ? ["-C", folder, ...args] : args, { timeoutMs: LIMITS.short });
+    return result.code === 0 ? result.stdout.trim() : "";
+  };
 
   // Workspace-level first, then global
-  const name  = await run("git", ["config", "user.name"])
-             || await run("git", ["config", "--global", "user.name"]);
-  const email = await run("git", ["config", "user.email"])
-             || await run("git", ["config", "--global", "user.email"]);
+  const name  = await run(["config", "user.name"])
+             || await run(["config", "--global", "user.name"]);
+  const email = await run(["config", "user.email"])
+             || await run(["config", "--global", "user.email"]);
 
   if (name && email) { return `${name} <${email}>`; }
   if (name)          { return name; }
@@ -99,7 +96,7 @@ export function isSuppressed(
   return suppressions.some(
     s => s.rule_id === finding.rule_id &&
          s.file    === rel             &&
-         s.line    === finding.line
+         sameLine(s.line, finding.line)
   );
 }
 
@@ -115,7 +112,7 @@ export async function addSuppression(
 
   // Idempotent — don't add duplicate
   const exists = suppressions.some(
-    s => s.rule_id === finding.rule_id && s.file === rel && s.line === finding.line
+    s => s.rule_id === finding.rule_id && s.file === rel && sameLine(s.line, finding.line)
   );
   if (exists) { return suppressions; }
 
@@ -125,7 +122,7 @@ export async function addSuppression(
   suppressions.push({
     rule_id:       finding.rule_id,
     file:          rel,
-    line:          finding.line,
+    line:          finding.line ?? null,   // null: the finding has no line, so it is suppressed in the whole file
     reason:        reason || "false positive",
     suppressed_at: new Date().toISOString(),
     suppressed_by: author,
@@ -141,7 +138,7 @@ export function removeSuppression(
 ): Suppression[] {
   const rel = toRelative(filePath);
   const updated = loadSuppressions().filter(
-    s => !(s.rule_id === finding.rule_id && s.file === rel && s.line === finding.line)
+    s => !(s.rule_id === finding.rule_id && s.file === rel && sameLine(s.line, finding.line))
   );
   saveSuppressions(updated);
   return updated;

@@ -1,0 +1,16 @@
+
+Bawbel Scanner v1.4.0  ·  github.com/bawbel/scanner
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Version:  1.4.0
+
+Detection Engines:
+  ✓  Pattern     40 rules  ·  stdlib only  ·  always active
+  ✗  YARA        not installed  ·  pip install "bawbel-scanner[yara]"
+  ✗  Semgrep     not installed  ·  pip install "bawbel-scanner[semgrep]"
+  ✗  LLM         not installed  ·  pip install "bawbel-scanner[llm]"
+  ✗  Sandbox     disabled  ·  set BAWBEL_SANDBOX_ENABLED=true to enable Stage 3
+
+AVE Standard:  github.com/aveproject/ave
+Documentation: bawbel.io/docs
+

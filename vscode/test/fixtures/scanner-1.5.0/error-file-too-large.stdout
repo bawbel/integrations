@@ -1,0 +1,21 @@
+[
+  {
+    "file_path": "/work/big.md",
+    "component_type": "unknown",
+    "risk_score": 0.0,
+    "max_severity": null,
+    "recommendation": null,
+    "recommendation_reason": null,
+    "scan_time_ms": 0,
+    "has_error": true,
+    "engines_run": [],
+    "engines_degraded": [],
+    "metadata": {
+      "inference_usage": []
+    },
+    "coverage": null,
+    "findings": [],
+    "suppressed_findings": [],
+    "toxic_flows": []
+  }
+]

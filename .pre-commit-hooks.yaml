@@ -5,7 +5,7 @@
 #
 #   repos:
 #     - repo: https://github.com/bawbel/integrations
-#       rev: 922b97f6bccc4c7c184c4fd8aec15a9a856be5a6  # frozen: v1.2.0
+#       rev: e93f9e8525e87777ab6cfff694dca9f01fb3013a  # frozen: v1.2.1
 #       hooks:
 #         - id: bawbel-scan
 

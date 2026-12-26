@@ -7,7 +7,7 @@
  * CONTRIBUTING: Never parse CLI output anywhere else. Always call parseCliOutput().
  */
 
-import { BawbelFileResult, BawbelFinding } from "./types";
+import { BawbelFileResult, BawbelFinding, EngineDegraded, ToxicFlow } from "./types";
 
 /**
  * Parse raw stdout from `bawbel scan --format json`.
@@ -108,5 +108,48 @@ function normaliseFileResult(
     has_error:      Boolean(obj.has_error      ?? false),
     findings:       Array.isArray(obj.findings) ? obj.findings as BawbelFinding[] : [],
     error:          obj.error ? String(obj.error) : undefined,
+
+    // recommendation, engines_run and engines_degraded come from scanner 1.4.0, recommendation_reason
+    // from 1.5.0. An older scanner prints fewer of them. A value of the wrong type is a missing value.
+    recommendation:        textOrNull(obj.recommendation),
+    recommendation_reason: textOrNull(obj.recommendation_reason),
+    toxic_flows:           toxicFlows(obj.toxic_flows),
+    suppressed_findings:   objects(obj.suppressed_findings) as unknown as BawbelFinding[],
+    engines_run:           strings(obj.engines_run),
+    engines_degraded:      enginesDegraded(obj.engines_degraded),
   };
+}
+
+function textOrNull(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
+}
+
+function strings(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+}
+
+function objects(value: unknown): Record<string, unknown>[] {
+  return Array.isArray(value)
+    ? value.filter((v): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v))
+    : [];
+}
+
+function toxicFlows(value: unknown): ToxicFlow[] {
+  return objects(value).map(o => {
+    const flow: ToxicFlow = {};
+    if (typeof o.flow_id === "string")  { flow.flow_id = o.flow_id; }
+    if (typeof o.title === "string")    { flow.title = o.title; }
+    if (typeof o.severity === "string") { flow.severity = o.severity; }
+    return flow;
+  });
+}
+
+function enginesDegraded(value: unknown): EngineDegraded[] {
+  return objects(value)
+    .filter(o => typeof o.engine === "string")
+    .map(o => ({
+      engine: o.engine as string,
+      reason: typeof o.reason === "string" ? o.reason : "unknown",
+      detail: textOrNull(o.detail),
+    }));
 }

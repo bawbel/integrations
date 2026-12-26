@@ -27,7 +27,8 @@ export function resolveAveApiUrl(raw: unknown): string {
   return DEFAULT_AVE_API_URL;
 }
 
-/** The URL of one AVE record under base. */
-export function aveRecordUrl(base: string, aveId: string): string {
-  return `${base}/records/${encodeURIComponent(aveId)}`;
+/** The URL of one AVE record under base, or null when there is no id: a finding may have no record. */
+export function aveRecordUrl(base: string, aveId: string | null | undefined): string | null {
+  const id = typeof aveId === "string" ? aveId.trim() : "";
+  return id === "" ? null : `${base}/records/${encodeURIComponent(id)}`;
 }
