@@ -4,11 +4,24 @@
  * No `vscode` import, so `npm test` can run it. Everything that touches the editor or a process is
  * passed in as a port.
  *
+ * Two rules:
+ *   - A request that may not ask (a scan on save) does nothing and says nothing. Only the start-up
+ *     check and a command the person starts may ask.
+ *   - "A message is open" and "an install is running" are different. A second request that finds a
+ *     question or message still open says that it is waiting for an answer. "Already running" is
+ *     said only while the install command runs.
+ *
  * CONTRIBUTING: Keep this free of `vscode` imports. A change to a message is a change to the tests.
  */
 
 import { EngineCheck, InstallPlan, afterInstall, installQuestion } from "./install";
 
+/**
+ * idle      nothing is going on
+ * checking  looking for pipx or uv
+ * asking    the question, or the message about neither tool, is on the screen
+ * running   the install command runs
+ */
 export type InstallPhase = "idle" | "checking" | "asking" | "running";
 
 export interface InstallPorts {
@@ -23,33 +36,44 @@ export interface InstallPorts {
   changed():                     void;                          // the status bar may need a refresh
 }
 
-/**
- * This is the behaviour before the fix: one flag for "a question is open" and "an install is
- * running", and every request asks, a scan on save included.
- */
+/** What a request that finds the flow busy says. The three phases are told apart on purpose. */
+const BUSY: Record<Exclude<InstallPhase, "idle">, string> = {
+  checking: "Bawbel: still looking for pipx or uv.",
+  asking:   "Bawbel: a message about installing the CLI is still open, waiting for an answer.",
+  running:  "Bawbel: an install is already running.",
+};
+
 export class InstallFlow {
-  private busy = false;
+  private current: InstallPhase = "idle";
 
   constructor(private readonly ports: InstallPorts) {}
 
-  get phase(): InstallPhase { return this.busy ? "running" : "idle"; }
+  get phase(): InstallPhase { return this.current; }
 
-  /** Ask, run the install command, and check what it left behind. Returns the CLI found, or null. */
-  async request(_mayAsk: boolean): Promise<string | null> {
+  /**
+   * Ask, run the install command, and check what it left behind. Returns the CLI found, or null.
+   * `mayAsk` is false for a scan on save: nothing is asked, said or started.
+   */
+  async request(mayAsk: boolean): Promise<string | null> {
+    if (!mayAsk) { return null; }
+
     const p = this.ports;
-    if (this.busy) {
-      p.tell("info", "Bawbel: an install is already running.");
+    if (this.current !== "idle") {
+      p.tell("info", BUSY[this.current]);
       return null;
     }
-    this.busy = true;
+
+    this.current = "checking";
     try {
       const plan = await p.detect();
+      this.current = "asking";
       if (!plan) {
         await p.showManual();
         return null;
       }
       if (!(await p.ask(installQuestion(plan)))) { return null; }
 
+      this.current = "running";
       p.installing();
       if (!(await p.run(plan))) {
         p.tell("error", `Bawbel: the install command failed (${plan.display}). See the Output panel.`);
@@ -70,7 +94,7 @@ export class InstallFlow {
       p.tell(notice.level, notice.text);
       return found;
     } finally {
-      this.busy = false;
+      this.current = "idle";
       p.changed();
     }
   }
