@@ -72,10 +72,19 @@ Right-click any **squiggle** → suppress false positive or open the AVE record.
 |---|---|---|---|
 | Auto (on save) | pattern + yara | ~25ms | Every file save |
 | Full scan | all engines | 5–30s | `Cmd+Alt+B` or workspace/folder scan |
-| Watch | pattern + yara | ~25ms | Background, every file change |
+| Watch | the scanner's default engines | one scan per changed file | Background, after the editor reports a change |
 
 Watch mode is **off by default**. Start it from the command palette or set
 `bawbel.watchMode: true` to auto-start on activation.
+
+Watch mode uses the editor's own file watcher and the normal single scan. It does not run
+`bawbel scan --watch`, so it needs no extra install. Changes are grouped for half a second. Files below
+`.git`, `node_modules`, virtual environments (`.venv`, `venv`) and build folders (`build`, `dist`, `out`,
+`target`) are ignored, and only the extensions in `bawbel.scanExtensions` are scanned. More than 20
+changed files at once, such as after a branch switch, are scanned by one scan of the watched folder, and
+a message says so. A deleted file loses its result and its squiggles. `Bawbel: Stop Watch Mode` ends the
+watcher and the scans that wait for it. A saved file is scanned while watch mode is on, also when it is
+outside the watched scope.
 
 ---
 

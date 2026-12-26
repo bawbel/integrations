@@ -20,7 +20,7 @@
  * A new state is added to VerdictState in core/types.ts, then to RANK and viewOf() here.
  */
 
-import * as path from "path";
+import { isSameOrBelow, normalize } from "./paths";
 import {
   BawbelFileResult,
   StatusState,
@@ -274,8 +274,7 @@ const NAMES: Record<VerdictState, string> = {
 };
 
 function key(filePath: string): string {
-  const resolved = path.resolve(filePath);
-  return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+  return normalize(filePath);
 }
 
 type Entry =
@@ -309,8 +308,15 @@ export class ResultStore {
     }
   }
 
-  /** Forget what is stored for a path, and for the files below it. Before the change: nothing. */
-  forget(_filePath: string): void { /* nothing is removed */ }
+  /**
+   * Forget what is stored for a path and for everything below it: a deleted file, or a deleted
+   * folder. A folder with a similar name is not below it.
+   */
+  forget(filePath: string): void {
+    for (const stored of [...this.entries.keys()]) {
+      if (isSameOrBelow(stored, filePath)) { this.entries.delete(stored); }
+    }
+  }
 
   /** The verdict for a path, or null when nothing has been recorded for it. */
   verdictForFile(filePath: string, activeFindings: number): Verdict | null {

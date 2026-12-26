@@ -22,6 +22,20 @@
   second request while a question is still open says that it is waiting for an answer; "already
   running" is said only while the install command runs. With no CLI the tooltip named the command
   `Bawbel: Install CLI`; the command is `Bawbel: Install / Update CLI`.
+- Watch mode shows results. It ran `bawbel scan --watch` and read the output one line at a time. The
+  scanner prints the JSON over many lines after a text banner, and without its `watch` extra it
+  stops with `watchdog not installed`, so no result was ever shown. Watch mode now uses the editor's
+  file watcher and the normal single scan. The commands and scopes are the same. Changes are grouped
+  for half a second. Files below `.git`, `node_modules`, virtual environments and build folders are
+  ignored, and only the extensions in `bawbel.scanExtensions` are scanned. A deleted file loses its
+  result and its squiggles. `Bawbel: Stop Watch Mode` ends the watcher and the scans that wait for
+  it. More than 20 changed files at once, such as after a branch switch, are scanned by one scan of
+  the watched folder, and a message says so.
+- Every scan goes through one queue. A scan requested while another ran was dropped, with one line
+  in the Output panel. It now waits and runs next, with the newest request for each file. A save is
+  scanned while watch mode is on, also when the file is outside the watched scope.
+- A CLI that a save found stays found when the start-up question is answered "Not now". The status
+  bar said the CLI was not found.
 - The status bar no longer says `clean`. It showed `✓ clean` at start, with the CLI missing, after
   a scan that failed, and for a result of REVIEW with no findings, because one number (the count of
   findings) decided. It now shows what the scanner said for the file in the active editor: no

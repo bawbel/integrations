@@ -102,7 +102,7 @@
         "bawbel.scanOnSave": {
           "type": "boolean",
           "default": true,
-          "description": "Auto-scan current file on save (pattern+yara, ~25ms). Disabled automatically when watch mode is active."
+          "description": "Auto-scan current file on save (pattern+yara, ~25ms). Also while watch mode is on: a saved file outside the watched scope is scanned too."
         },
         "bawbel.watchMode": {
           "type": "boolean",

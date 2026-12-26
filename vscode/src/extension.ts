@@ -38,9 +38,13 @@ import {
   shouldWarnOlder,
 } from "./core/install";
 import { InstallFlow } from "./core/installFlow";
+import { ScanQueue } from "./core/scanQueue";
+import { WATCH_DELAY_MS, WATCH_LIMIT, burstMessage } from "./core/watchRules";
 import { addSuppression, removeSuppression, loadSuppressions, getSuppressFilePath } from "./core/suppressions";
 import {
   BawbelFinding,
+  ScanRequest,
+  ScanScope,
   SCAN_EXTENSIONS_DEFAULT,
   OUTPUT_CHANNEL,
   SUPPRESS_FILE,
@@ -48,6 +52,7 @@ import {
 import { aveRecordsIndexLink } from "./core/links";
 
 import { Scanner, autoScanRequest, fullWorkspaceScanRequest, fullFolderScanRequest } from "./features/scanner";
+import { WatchController } from "./features/watch";
 import { DiagnosticsManager } from "./features/diagnostics";
 import { BawbelCodeActionProvider } from "./features/codeActions";
 import { StatusBarManager } from "./ui/statusBar";
@@ -81,6 +86,51 @@ const installFlow = new InstallFlow({
   installing: () => statusBar.update("installing"),
   changed:    () => refreshStatusBar(),
 });
+
+// Every scan goes through one queue: watch mode, a scan on save and the commands. What waits, what
+// runs next, and the limit for many changes at once are decided in core/scanQueue.ts. These are the
+// ports it uses.
+const queue: ScanQueue = new ScanQueue({
+  delayMs:      WATCH_DELAY_MS,
+  limit:        WATCH_LIMIT,
+  scan: async request => {
+    // the queue holds a request, not a CLI: the CLI is whatever the extension uses when it runs
+    const run = scanner;
+    if (!run) { return () => { /* no CLI, nothing to show */ }; }
+    const done = await run.scan(request);
+    return () => {
+      store.record(request.target, done.results, done.outcome);
+      diagnostics.applyResults(done.results);
+    };
+  },
+  burstRequest: () => watch.burstRequest(),
+  // a watcher scan of one file is quick: the bar stays as it is. Anything else shows "scanning".
+  onStart:      (request, source) => { if (source !== "watch" || request.scope !== "file") { statusBar.update("scanning"); } },
+  onDone:       () => refreshStatusBar(),
+  onBurst:      (count, request) => { vscode.window.showInformationMessage(burstMessage(count, request.target)); },
+  onError:      (request, error) => log.appendLine(`[scanner] ${request.target}: ${String(error)}`),
+  onRemoved:    paths => paths.forEach(forgetPath),
+  log:          line => log.appendLine(line),
+});
+
+const watch: WatchController = new WatchController({
+  queue,
+  extensions: () => vscode.workspace.getConfiguration("bawbel").get<string[]>("scanExtensions", SCAN_EXTENSIONS_DEFAULT),
+  onDeleted:  forgetPath,
+});
+
+/** A file or folder is gone: its stored result and its squiggles go with it. */
+function forgetPath(filePath: string): void {
+  store.forget(filePath);
+  diagnostics.forget(filePath);
+  refreshStatusBar();
+}
+
+/** Stop the watcher and drop everything that waits. */
+function stopEverything(): void {
+  watch.stop();
+  queue.stopAll();
+}
 
 // ── Activation ────────────────────────────────────────────────────────────────
 
@@ -121,13 +171,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.workspace.onDidSaveTextDocument(onDidSave),
     vscode.window.onDidChangeActiveTextEditor(onEditorChange),
     codeActionProvider,
-    { dispose: () => scanner?.stopWatch() }
+    { dispose: stopEverything }
   );
 
-  bawbelPath = await ensureCLI();
+  // A CLI that was found stays found. While the start-up question was open, a save may have found one.
+  const found = await ensureCLI();
+  if (found) { adoptCLI(found); }
   if (!bawbelPath) { refreshStatusBar(); return; }
 
-  scanner = new Scanner(bawbelPath, log);
   refreshStatusBar();
   const version = await getBawbelVersion(bawbelPath);
   log.appendLine(`Bawbel Scanner v1.1.0 ready — CLI: ${version ?? "unknown"}`);
@@ -141,10 +192,17 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 }
 
 export function deactivate(): void {
-  scanner?.stopWatch();
+  stopEverything();
 }
 
 // ── CLI setup ─────────────────────────────────────────────────────────────────
+
+/** Use this CLI. When it is the one already in use, nothing changes. */
+function adoptCLI(found: string): void {
+  if (scanner && bawbelPath === found) { return; }
+  bawbelPath = found;
+  scanner    = new Scanner(found, log);
+}
 
 async function ensureCLI(): Promise<string | null> {
   const found = await findBawbel();
@@ -204,15 +262,16 @@ async function cmdScanFolder(): Promise<void> {
 
 async function cmdStartWatch(): Promise<void> {
   if (!scanner) { return; }
-  if (scanner.isWatching) { vscode.window.showInformationMessage("Bawbel: watch mode already active."); return; }
+  if (watch.isWatching) { vscode.window.showInformationMessage("Bawbel: watch mode already active."); return; }
 
   const config = vscode.workspace.getConfiguration("bawbel");
-  const scope  = config.get<string>("watchScope", "workspace") as "file" | "folder" | "workspace";
+  const scope  = config.get<string>("watchScope", "workspace") as ScanScope;
 
   let target: string = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? "";
 
   if (scope === "file") {
-    target = vscode.window.activeTextEditor?.document.fileName ?? target;
+    target = vscode.window.activeTextEditor?.document.fileName ?? "";
+    if (!target) { vscode.window.showInformationMessage("Bawbel: open a file to watch it."); return; }
   } else if (scope === "folder") {
     const pick = await vscode.window.showOpenDialog({
       canSelectFolders: true, canSelectFiles: false, canSelectMany: false,
@@ -224,23 +283,14 @@ async function cmdStartWatch(): Promise<void> {
 
   if (!target) { return; }
 
-  scanner.startWatch(scope, target,
-    results => { store.recordResults(results); diagnostics.applyResults(results); refreshStatusBar(); },
-    status  => {
-      if (status === "started") {
-        statusBar.update("watching");
-        vscode.window.showInformationMessage(`Bawbel: watch mode started (${scope})`);
-      } else if (status === "error") {
-        statusBar.update("error");
-      } else {
-        refreshStatusBar();
-      }
-    }
-  );
+  watch.start(scope, target);
+  refreshStatusBar();
+  vscode.window.showInformationMessage(`Bawbel: watch mode started (${scope})`);
 }
 
 function cmdStopWatch(): void {
-  scanner?.stopWatch();
+  watch.stop();
+  queue.stopWatch();
   refreshStatusBar();
   vscode.window.showInformationMessage("Bawbel: watch mode stopped.");
 }
@@ -287,10 +337,7 @@ function cmdShowSuppressions(): void {
 
 async function cmdInstallCLI(): Promise<void> {
   const found = await installFlow.request(true);
-  if (found) {
-    bawbelPath = found;
-    scanner    = new Scanner(found, log);
-  }
+  if (found) { adoptCLI(found); }
   refreshStatusBar();
 }
 
@@ -313,7 +360,6 @@ async function cmdClearAndRescan(filePath: string): Promise<void> {
 }
 
 async function onDidSave(document: vscode.TextDocument): Promise<void> {
-  if (scanner?.isWatching) { return; }
   const config = vscode.workspace.getConfiguration("bawbel");
   if (!config.get<boolean>("scanOnSave", true)) { return; }
   const exts = config.get<string[]>("scanExtensions", SCAN_EXTENSIONS_DEFAULT);
@@ -328,26 +374,21 @@ function onEditorChange(_editor: vscode.TextEditor | undefined): void {
 // ── Shared helpers ────────────────────────────────────────────────────────────
 
 /**
- * `mayAsk` is true for a command the person starts (scan file, folder or workspace). A scan on save
- * and the rescan after an inline ignore pass false: with no CLI they only look for it, and then do
- * nothing. They never ask to install, never say anything about it, and leave the status bar alone.
+ * Ask the queue for a scan. `mayAsk` is true for a command the person starts (scan file, folder or
+ * workspace). A scan on save and the rescan after an inline ignore pass false: with no CLI they only
+ * look for it, and then do nothing. They never ask to install, never say anything about it, and
+ * leave the status bar alone. The scan itself is not awaited: the queue runs it, and shows its result.
  */
-async function runScan(request: Parameters<Scanner["scan"]>[0], mayAsk: boolean): Promise<void> {
+async function runScan(request: ScanRequest, mayAsk: boolean): Promise<void> {
   if (!scanner) {
     const found = mayAsk ? await ensureCLI() : await findBawbel();
     if (!found) {
       if (mayAsk) { refreshStatusBar(); }
       return;
     }
-    bawbelPath = found;
-    scanner    = new Scanner(found, log);
+    adoptCLI(found);
   }
-  statusBar.update("scanning");
-  await scanner.scan(request, (results, outcome) => {
-    store.record(request.target, results, outcome);
-    diagnostics.applyResults(results);
-    refreshStatusBar();
-  });
+  queue.add(request, mayAsk ? "command" : "save");
 }
 
 /**
@@ -357,7 +398,7 @@ async function runScan(request: Parameters<Scanner["scan"]>[0], mayAsk: boolean)
 function refreshStatusBar(): void {
   const file   = vscode.window.activeTextEditor?.document.fileName;
   const status = store.statusFor(file, f => diagnostics.activeFindingsIn(f), {
-    watching: scanner?.isWatching ?? false,
+    watching: watch.isWatching,
     cliFound: bawbelPath !== null,
   });
   statusBar.update(status.state, status.count, status.detail);
