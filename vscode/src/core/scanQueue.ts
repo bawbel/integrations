@@ -56,6 +56,8 @@ export interface QueueOptions {
   onError?:     (request: ScanRequest, error: unknown) => void;
   /** Paths that were deleted while a scan ran, reported after its result is shown. */
   onRemoved?:   (paths: string[]) => void;
+  /** Dropped files that the scan that was running covers: reported after its result is shown. */
+  onStale?:     (files: string[]) => void;
   log?:         (line: string) => void;
 }
 

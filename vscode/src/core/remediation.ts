@@ -101,6 +101,11 @@ export function getRemediation(ruleId: string, description: string): string {
     ?? "Review the matched content and remove or sanitise the flagged pattern.";
 }
 
+/** The rule ids that have a hint. */
+export function remediationIds(): string[] {
+  return Object.keys(REMEDIATION_MAP);
+}
+
 /**
  * Check if a specific hint exists for a rule.
  * Useful for UI to show "Bawbel guidance" vs "From finding description".

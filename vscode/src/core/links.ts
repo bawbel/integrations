@@ -15,7 +15,7 @@ export function aveApiUrl(): string {
 
 /** The link to one AVE record. */
 export function aveRecordLink(aveId: string): string {
-  return aveRecordUrl(aveApiUrl(), aveId);
+  return aveRecordUrl(aveApiUrl(), aveId) as string;   // before the change: every id has a link
 }
 
 /** The link to the AVE records list. */

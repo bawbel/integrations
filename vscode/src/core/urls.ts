@@ -28,6 +28,6 @@ export function resolveAveApiUrl(raw: unknown): string {
 }
 
 /** The URL of one AVE record under base. */
-export function aveRecordUrl(base: string, aveId: string): string {
-  return `${base}/records/${encodeURIComponent(aveId)}`;
+export function aveRecordUrl(base: string, aveId: string | null | undefined): string | null {
+  return `${base}/records/${encodeURIComponent(String(aveId))}`;
 }

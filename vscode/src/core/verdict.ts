@@ -9,6 +9,7 @@
  *
  * States, from the least to the most serious (the order used when many files are summed up):
  *   notscanned  no result for it
+ *   nothing     the scanner found no file it can scan in the target, such as an empty folder
  *   nofindings  ALLOW, or a scanner older than 1.4.0 that printed no recommendation and no findings
  *   findings    a scanner that printed no recommendation, and findings to show
  *   review      the scanner recommends REVIEW, or printed a recommendation this code does not know,
@@ -257,15 +258,17 @@ function failureVerdict(outcome: ScanOutcome): Verdict {
 
 const RANK: Record<VerdictState, number> = {
   notscanned: 0,
-  nofindings: 1,
-  findings:   2,
-  review:     3,
-  error:      4,
-  block:      5,
+  nothing:    1,
+  nofindings: 2,
+  findings:   3,
+  review:     4,
+  error:      5,
+  block:      6,
 };
 
 const NAMES: Record<VerdictState, string> = {
   notscanned: "not scanned",
+  nothing:    "nothing to scan",
   nofindings: "no findings",
   findings:   "with findings",
   review:     "REVIEW",
@@ -424,6 +427,7 @@ export class ResultStore {
 
 const HEADLINES: Record<StatusState, string> = {
   notscanned: "Bawbel Scanner: not scanned",
+  nothing:    "Bawbel Scanner: nothing to scan",
   nofindings: "Bawbel Scanner: no findings",
   findings:   "Bawbel Scanner: findings",
   review:     "Bawbel Scanner: the scanner recommends REVIEW",
@@ -442,6 +446,7 @@ export function viewOf(state: StatusState, count: number, detail: string[]): Vie
 
   switch (state) {
     case "notscanned": return { text: "$(circle-slash) Bawbel: not scanned",             tooltip, background: "none" };
+    case "nothing":    return { text: "$(circle-slash) Bawbel: nothing to scan",         tooltip, background: "none" };
     case "nofindings": return { text: "$(check) Bawbel: no findings",                    tooltip, background: "none" };
     case "findings":   return { text: `$(warning) Bawbel: ${count} finding(s)`,          tooltip, background: "warning" };
     case "review":     return { text: `$(warning) ${withCount("Bawbel: REVIEW")}`,       tooltip, background: "warning" };

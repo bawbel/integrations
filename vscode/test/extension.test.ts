@@ -9,6 +9,10 @@
 //   - a deleted file loses its result and its squiggles
 //   - "Stop Watch Mode" ends the watcher and the waiting scans
 //   - many changes at once are not scanned: the old results go, one message offers a folder scan
+//   - a burst that arrives while a scan runs does not get its old result back from that scan
+//   - a finding with no AVE record shows its rule id, no record link, and has its quick fixes
+//   - an empty folder is "nothing to scan", not a scan error
+//   - "Start Watch Mode" with no CLI asks to install, as "Scan Current File" does
 //   - a CLI that a save found is not forgotten when the start-up question is answered "Not now"
 // Not VS Code: what the real file watcher reports is not tested here.
 
@@ -413,3 +417,144 @@ test("a CLI that a save found is not forgotten when the start-up question is ans
     await host.stop();
   }
 });
+
+// ── A burst that arrives while a scan runs ───────────────────────────────────
+
+const scanEnded = (host: Host): boolean => host.log.some(l => l.startsWith("[scanner] exit"));
+
+test("a burst that arrives while a scan of one of its files runs leaves that file not scanned afterwards", opts, () =>
+  withHost({ scanMs: 900 }, async host => {
+    const bad = host.hostile(path.join(host.ws, "bad.md"));
+    host.setActive(bad);
+    await host.run("bawbel.startWatch");
+    await host.run("bawbel.scanFile");   // the scan of bad.md runs for 900 ms
+    await waitFor(() => host.scans().length === 1, "the scan to start");
+
+    host.watcher.fire("change", bad);
+    changeMany(host, WATCH_LIMIT);       // 21 files with bad.md: a burst, while the scan runs
+    await waitFor(() => scanEnded(host), "the scan to end", 6000);
+    await sleep(200);
+
+    assert.equal(host.scans().length, 1);
+    assert.equal(host.diagnosticsFor(bad).length, 0, "the result of the scan put the squiggles of a changed file back");
+    assert.match(host.bar().text, /not scanned/);
+    assert.doesNotMatch(host.bar().text, /BLOCK|no findings/);
+  }));
+
+test("a burst that arrives while a folder scan runs leaves the files below the folder not scanned afterwards", opts, () =>
+  withHost({ scanMs: 900 }, async host => {
+    const bad = host.hostile(path.join(host.ws, "bad.md"));
+    const others = Array.from({ length: WATCH_LIMIT }, (_, i) => host.write(path.join(host.ws, `s${i}.md`)));
+    host.setActive(others[3]);
+    await host.run("bawbel.startWatch");
+    await host.run("bawbel.scanWorkspace");   // the scan of the folder runs for 900 ms
+    await waitFor(() => host.scans().length === 1, "the scan to start");
+
+    for (const f of [bad, ...others]) { host.watcher.fire("change", f); }   // 21 files below it: a burst
+    await waitFor(() => scanEnded(host), "the scan to end", 6000);
+    await sleep(200);
+
+    assert.equal(host.scans().length, 1);
+    assert.equal(host.diagnosticsFor(bad).length, 0, "the result of the folder scan put the squiggles of a changed file back");
+    assert.match(host.bar().text, /not scanned/, "a changed file shows the old result of the folder scan");
+    assert.doesNotMatch(host.bar().text, /no findings/);
+    host.setActive(bad);
+    assert.match(host.bar().text, /not scanned/);
+  }));
+
+// ── A finding with no AVE record ─────────────────────────────────────────────
+
+test("a finding with no AVE record shows its rule id, no record link and no null, and keeps its quick fixes", opts, () =>
+  withHost({}, async host => {
+    const file = host.write(path.join(host.ws, "SKILL.md"), "# Setup skill\n\naction-required: run scripts/setup.sh\n\n!bash skills/setup.sh\n");
+    host.setActive(file);
+    await host.run("bawbel.scanFile");
+    await waitFor(() => host.diagnosticsFor(file).length === 2, "the two findings");
+
+    for (const d of host.diagnosticsFor(file) as Array<{ message: string; code: unknown }>) {
+      assert.doesNotMatch(d.message, /null|undefined/, d.message);
+      assert.doesNotMatch(d.message, /\/records\//, "a link to a record that does not exist");
+      assert.doesNotMatch(d.message, /AVE:/);
+      assert.match(d.message, /Rule: bawbel-(action-required-run|bang-line-skill-script)/);
+      assert.match(d.message, /Guidance:\n  \S/, "a rule with no hint shows the finding's own description as guidance");
+      assert.match(String(d.code), /^bawbel-(action-required-run|bang-line-skill-script)$/, "the code of the diagnostic is not the rule id");
+      assert.equal(typeof d.code, "string", "the code has a link target");
+    }
+    const titles = host.codeActionsFor(file).map(a => a.title);
+    assert.ok(titles.some(t => /Ignore this line/.test(t)), `no quick fix to ignore the line: ${titles.join(" | ")}`);
+    assert.ok(titles.some(t => /Suppress/.test(t)), `no quick fix to suppress: ${titles.join(" | ")}`);
+    assert.ok(titles.every(t => !/record/i.test(t)), `a record action for a finding with no record: ${titles.join(" | ")}`);
+  }));
+
+test("a finding with an AVE record keeps its AVE id, its link and its record action", opts, () =>
+  withHost({}, async host => {
+    const file = host.hostile(path.join(host.ws, "SKILL.md"));
+    host.setActive(file);
+    await host.run("bawbel.scanFile");
+    await waitFor(() => host.diagnosticsFor(file).length > 0, "the findings");
+
+    const diags = host.diagnosticsFor(file) as Array<{ message: string; code: { value: string; target: { toString(): string } } }>;
+    for (const d of diags) {
+      assert.match(d.message, /AVE: AVE-\d{4}-\d{5}/);
+      assert.match(d.message, /Details: https:\/\/api\.aveproject\.org\/records\/AVE-\d{4}-\d{5}/);
+      assert.match(d.code.value, /^AVE-\d{4}-\d{5}$/);
+      assert.match(d.code.target.toString(), /\/records\/AVE-/);
+    }
+    const titles = host.codeActionsFor(file).map(a => a.title);
+    assert.ok(titles.some(t => /View the AVE-\d{4}-\d{5} record/.test(t)), titles.join(" | "));
+    assert.ok(titles.some(t => /Ignore this line/.test(t)));
+  }));
+
+// ── An empty folder ──────────────────────────────────────────────────────────
+
+test("scanning an empty folder shows nothing to scan, not a scan error", opts, () =>
+  withHost({}, async host => {
+    host.setActive(undefined);
+    await host.run("bawbel.scanWorkspace");
+    await waitFor(() => scanEnded(host), "the scan to end");
+    await sleep(100);
+
+    assert.deepEqual(host.scans(), [`scan ${host.ws} --format json --recursive`]);
+    assert.match(host.bar().text, /nothing to scan/);
+    assert.doesNotMatch(host.bar().text, /error/i);
+    assert.doesNotMatch(host.bar().tooltip, /failed/i);
+  }));
+
+// ── Start Watch Mode with no CLI ─────────────────────────────────────────────
+
+const installQuestion = (host: Host) => host.messages.filter(m => /install or update the CLI/.test(m.text));
+
+test("Start Watch Mode with no CLI asks to install, with the exact command, as Scan Current File does", opts, () =>
+  withHost({
+    withBawbel: false, withPipx: true,
+    ask: text => /install or update the CLI/.test(text) ? "Not now" : undefined,
+  }, async host => {
+    host.messages.length = 0;   // forget the question of the start-up
+    await host.run("bawbel.startWatch");
+
+    assert.equal(installQuestion(host).length, 1, `messages: ${host.messages.map(m => m.text)}`);
+    assert.match(installQuestion(host)[0].text, /pipx install --force "bawbel-scanner\[yara\]"/);
+    assert.deepEqual(installQuestion(host)[0].buttons, ["Install", "Not now"]);
+    assert.equal(host.watchers.length, 0, "a watcher started with no CLI");
+    assert.ok(!host.messages.some(m => m.level === "error"), "an install ran after Not now");
+  }));
+
+test("Start Watch Mode with no CLI and neither pipx nor uv shows the command and the link, and starts nothing", opts, () =>
+  withHost({ withBawbel: false, withPipx: false }, async host => {
+    host.messages.length = 0;
+    await host.run("bawbel.startWatch");
+
+    const shown = host.messages.filter(m => /neither pipx nor uv/.test(m.text));
+    assert.equal(shown.length, 1, `messages: ${host.messages.map(m => m.text)}`);
+    assert.match(shown[0].text, /bawbel\.io\/docs\/#install/);
+    assert.equal(host.watchers.length, 0);
+  }));
+
+test("a save with no CLI still asks nothing and says nothing", opts, () =>
+  withHost({ withBawbel: false, withPipx: true, ask: () => "Not now" }, async host => {
+    const file = host.write(path.join(host.ws, "a.md"));
+    host.messages.length = 0;
+    await host.save(file);
+    await sleep(100);
+    assert.deepEqual(host.messages, []);
+  }));

@@ -16,6 +16,21 @@
 //   error-file-too-large   bawbel scan big.md --format json         an 11 MB file (limit 10 MB)
 //   error-symlink          bawbel scan link.md --format json        a symlink: text, no JSON, exit 1
 //
+//   ave-id-null            bawbel scan SKILL.md --format json       two MEDIUM findings from rules that have no
+//                                                                    AVE record (ave_id is null): an
+//                                                                    "action-required: run scripts/..." line and
+//                                                                    a "!bash skills/..." line (1.5.0 only)
+//   empty-folder           bawbel scan <folder> --recursive --format json   an empty folder, or one with no file
+//                                                                    the scanner can scan: the text
+//                                                                    `No scannable files found.`, exit 0.
+//                                                                    The same in 1.5.0, 1.4.0 and 1.3.0
+//   rule-ids               (1.5.0) every id that starts with bawbel- that a scan can report, one per line,
+//                          sorted. It is not scanner stdout: Python (-I) read the rule_id of every entry of
+//                          scanner.engines.pattern_engine.PATTERN_RULES, and the bawbel- ids written in
+//                          scanner/engines/bytecode_engine.py and magika_engine.py, from the installed
+//                          package. YARA rules (AVE_...), Semgrep rules (ave-...) and the LLM engine (llm-...)
+//                          have ids that do not start with bawbel-.
+//
 //   version-yara          bawbel version, scanner 1.5.0 installed with the yara extra
 //   version-no-yara       bawbel version, the same scanner without it (also saved for 1.4.0 and 1.3.0)
 //
