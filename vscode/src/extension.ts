@@ -39,7 +39,7 @@ import {
 } from "./core/install";
 import { InstallFlow } from "./core/installFlow";
 import { ScanQueue } from "./core/scanQueue";
-import { WATCH_DELAY_MS, WATCH_LIMIT, burstMessage } from "./core/watchRules";
+import { SCAN_FOLDER_BUTTON, WATCH_DELAY_MS, WATCH_LIMIT, burstMessage } from "./core/watchRules";
 import { addSuppression, removeSuppression, loadSuppressions, getSuppressFilePath } from "./core/suppressions";
 import {
   BawbelFinding,
@@ -90,6 +90,7 @@ const installFlow = new InstallFlow({
 // Every scan goes through one queue: watch mode, a scan on save and the commands. What waits, what
 // runs next, and the limit for many changes at once are decided in core/scanQueue.ts. These are the
 // ports it uses.
+let burstMessageOpen = false;   // one message about a burst at a time
 const queue: ScanQueue = new ScanQueue({
   delayMs:      WATCH_DELAY_MS,
   limit:        WATCH_LIMIT,
@@ -103,11 +104,10 @@ const queue: ScanQueue = new ScanQueue({
       diagnostics.applyResults(done.results);
     };
   },
-  burstRequest: () => watch.burstRequest(),
   // a watcher scan of one file is quick: the bar stays as it is. Anything else shows "scanning".
   onStart:      (request, source) => { if (source !== "watch" || request.scope !== "file") { statusBar.update("scanning"); } },
   onDone:       () => refreshStatusBar(),
-  onBurst:      files => { const folder = watch.burstRequest(); if (folder) { vscode.window.showInformationMessage(burstMessage(files.length, folder.target)); } },
+  onBurst:      files => tellAboutBurst(files),
   onError:      (request, error) => log.appendLine(`[scanner] ${request.target}: ${String(error)}`),
   onRemoved:    paths => paths.forEach(forgetPath),
   log:          line => log.appendLine(line),
@@ -118,6 +118,29 @@ const watch: WatchController = new WatchController({
   extensions: () => vscode.workspace.getConfiguration("bawbel").get<string[]>("scanExtensions", SCAN_EXTENSIONS_DEFAULT),
   onDeleted:  forgetPath,
 });
+
+/**
+ * More files changed than watch mode scans. None is scanned, and an old result must not stay for a
+ * changed file: it is removed, and the bar shows "not scanned". One message tells the person, with a
+ * button that scans the watched folder as a normal command. No second message while one is open.
+ */
+function tellAboutBurst(files: string[]): void {
+  for (const file of files) {
+    store.invalidate(file);
+    diagnostics.forget(file);
+  }
+  refreshStatusBar();
+
+  const folder = watch.folderRequest();
+  if (!folder || burstMessageOpen) { return; }
+  burstMessageOpen = true;
+  void Promise.resolve(vscode.window.showInformationMessage(burstMessage(files.length, folder.target), SCAN_FOLDER_BUTTON))
+    .catch(() => undefined)
+    .then(choice => {
+      burstMessageOpen = false;
+      if (choice === SCAN_FOLDER_BUTTON) { queue.add(folder, "command"); }
+    });
+}
 
 /** A file or folder is gone: its stored result and its squiggles go with it. */
 function forgetPath(filePath: string): void {

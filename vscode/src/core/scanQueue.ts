@@ -11,8 +11,10 @@
  *     file is one scan. A command does not wait.
  *   - The next scan is the strongest waiting one: a command, then a save, then the watcher. A file
  *     that is waiting from two sources keeps the stronger.
- *   - More files waiting from the watcher than the limit are replaced by one scan of the watched
- *     folder. Changes below that folder, while it waits, are covered by it.
+ *   - More files waiting from the watcher than the limit are not scanned. They are dropped and
+ *     reported together, and the caller tells the person. No scan of the folder replaces them: with
+ *     YARA a folder of 200 files took 2.9 s and 3,000 files in node_modules took 42 s, and every
+ *     save waits behind a scan that long. Saves and commands are not counted, and never dropped.
  *   - A delete drops what waits for the file or folder, and the result of a running scan of it is not
  *     shown. A path deleted while any scan runs is reported after its result is shown, because a
  *     folder scan can carry a result for a file that is gone.
@@ -47,11 +49,9 @@ export interface QueueOptions {
   timers?:      Timers;
   /** Runs one scan. Resolves with what to show when the scan is done. */
   scan:         (request: ScanRequest, source: ScanSource) => Promise<() => void>;
-  /** Before the change: the scan of the watched folder that replaces a burst of files. */
-  burstRequest?: () => ScanRequest | null;
   onStart?:     (request: ScanRequest, source: ScanSource) => void;
   onDone?:      (request: ScanRequest, source: ScanSource, shown: boolean) => void;
-  /** The files that waited from the watcher when there were more than the limit. */
+  /** The files that waited from the watcher when there were more than the limit. None is scanned. */
   onBurst?:     (files: string[]) => void;
   onError?:     (request: ScanRequest, error: unknown) => void;
   /** Paths that were deleted while a scan ran, reported after its result is shown. */
@@ -79,9 +79,6 @@ export class ScanQueue {
   /** Ask for a scan. The newest request for a file replaces an older one that has not started. */
   add(request: ScanRequest, source: ScanSource): void {
     const key = normalize(request.target);
-
-    // not logged: a branch switch can cover hundreds of files
-    if (source === "watch" && this.coveredByBurst(key)) { return; }
 
     if (source === "command" || this.ready.has(key)) {
       const earlier = this.grouping.get(key);
@@ -148,23 +145,16 @@ export class ScanQueue {
     this.pump();
   }
 
+  /**
+   * Only files that wait from the watcher alone count. A file that a save or a command also asked
+   * for is stronger than the watcher, so it stays and is scanned.
+   */
   private applyLimit(): void {
-    const files = [...this.ready.values()].filter(e => e.source === "watch" && e.request.scope === "file");
+    const files = [...this.ready.values()].filter(e => e.source === "watch");
     if (files.length <= this.options.limit) { return; }
-    const burst = this.options.burstRequest?.() ?? null;
-    if (!burst) { return; }
     for (const entry of files) { this.ready.delete(entry.key); }
-    this.put(this.ready, { key: normalize(burst.target), request: burst, source: "watch" });
-    this.log(`[queue] ${files.length} files changed at once, more than the limit of ${this.options.limit}: one scan of ${burst.target}`);
+    this.log(`[queue] ${files.length} files changed at once, more than the limit of ${this.options.limit}: not scanned`);
     this.options.onBurst?.(files.map(e => e.request.target));
-  }
-
-  /** A folder scan that has not started yet will read this file when it does. */
-  private coveredByBurst(key: string): boolean {
-    const burst = this.options.burstRequest?.() ?? null;
-    if (!burst) { return false; }
-    const folder = normalize(burst.target);
-    return folder !== key && isSameOrBelow(key, folder) && (this.ready.has(folder) || this.grouping.has(folder));
   }
 
   private pump(): void {

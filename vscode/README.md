@@ -80,11 +80,17 @@ Watch mode is **off by default**. Start it from the command palette or set
 Watch mode uses the editor's own file watcher and the normal single scan. It does not run
 `bawbel scan --watch`, so it needs no extra install. Changes are grouped for half a second. Files below
 `.git`, `node_modules`, virtual environments (`.venv`, `venv`) and build folders (`build`, `dist`, `out`,
-`target`) are ignored, and only the extensions in `bawbel.scanExtensions` are scanned. More than 20
-changed files at once, such as after a branch switch, are scanned by one scan of the watched folder, and
-a message says so. A deleted file loses its result and its squiggles. `Bawbel: Stop Watch Mode` ends the
-watcher and the scans that wait for it. A saved file is scanned while watch mode is on, also when it is
-outside the watched scope.
+`target`) are ignored, and only the extensions in `bawbel.scanExtensions` are scanned. A deleted file
+loses its result and its squiggles. `Bawbel: Stop Watch Mode` ends the watcher and the scans that wait
+for it. A saved file is scanned while watch mode is on, also when it is outside the watched scope.
+
+When more than 20 files change at once, such as after a branch switch, watch mode scans none of them.
+Their old results and squiggles are removed, so the status bar shows `not scanned` for each of them, and
+one message gives the number of files and a button, **Scan folder**, that scans the watched folder, as the
+commands Scan Workspace and Scan Folder do. A scan of the whole folder is not started on its own: with YARA, one
+small file took 0.12 s, 200 files in one folder scan took 2.9 s and 3,000 files in a `node_modules` tree
+took 42 s (scanner 1.5.0, one machine), every save would wait behind it, and it would scan the ignored
+folders. Saves and commands are scanned as usual.
 
 ---
 

@@ -308,8 +308,23 @@ export class ResultStore {
     }
   }
 
-  /** A file changed and is not going to be scanned. Before the change: its old result stays. */
-  invalidate(_filePath: string): void { /* nothing is changed */ }
+  /**
+   * A file changed and watch mode is not going to scan it. Its old result no longer describes it, so
+   * the result is replaced by "not scanned", which the bar shows also while watch mode is on. A later
+   * scan of the file replaces this, as it replaces any entry.
+   */
+  invalidate(filePath: string): void {
+    this.entries.set(key(filePath), {
+      kind: "failure",
+      verdict: {
+        state: "notscanned", findings: 0,
+        detail: [
+          "This file changed and is not scanned: many files changed at once, more than watch mode scans.",
+          "Save it, or scan the watched folder, to scan it.",
+        ],
+      },
+    });
+  }
 
   /**
    * Forget what is stored for a path and for everything below it: a deleted file, or a deleted

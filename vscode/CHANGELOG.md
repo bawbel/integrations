@@ -29,8 +29,10 @@
   for half a second. Files below `.git`, `node_modules`, virtual environments and build folders are
   ignored, and only the extensions in `bawbel.scanExtensions` are scanned. A deleted file loses its
   result and its squiggles. `Bawbel: Stop Watch Mode` ends the watcher and the scans that wait for
-  it. More than 20 changed files at once, such as after a branch switch, are scanned by one scan of
-  the watched folder, and a message says so.
+  it. More than 20 changed files at once, such as after a branch switch, are not scanned: their old
+  results and squiggles are removed, the status bar shows `not scanned` for them, and one message
+  gives the number of files and a button that scans the watched folder as a normal command. Saves and
+  commands are scanned as usual.
 - Every scan goes through one queue. A scan requested while another ran was dropped, with one line
   in the Output panel. It now waits and runs next, with the newest request for each file. A save is
   scanned while watch mode is on, also when the file is outside the watched scope.

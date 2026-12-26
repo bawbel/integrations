@@ -33,12 +33,12 @@ export class WatchController {
   get isWatching(): boolean { return this.active !== null; }
 
   /**
-   * The scan of the watched folder that replaces a burst of changed files. A watch of one file has
-   * no folder to scan.
+   * The scan of the watched folder that the button of the burst message starts: the same request as
+   * the command Scan Folder or Scan Workspace. A watch of one file has no folder to scan.
    */
-  burstRequest(): ScanRequest | null {
+  folderRequest(): ScanRequest | null {
     if (!this.active || this.active.scope === "file") { return null; }
-    return { scope: this.active.scope, target: this.active.target, mode: "watch" };
+    return { scope: this.active.scope, target: this.active.target, mode: "full" };
   }
 
   /** Start watching a file, a folder or the workspace folder. Does nothing when already watching. */

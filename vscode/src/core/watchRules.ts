@@ -5,11 +5,12 @@
  *
  * Watch mode asks the editor for file changes. A change is scanned when the file has one of the
  * extensions in `bawbel.scanExtensions` and is not below an ignored folder. When more files wait than
- * the limit, one scan of the watched folder replaces them (see core/scanQueue.ts).
+ * the limit, none of them is scanned (see core/scanQueue.ts). The person is told, and offered a scan
+ * of the watched folder as a normal command.
  *
- * The delay and the limit are proposals that the maintainer decides: 500 ms and 20 files. One scan of
- * a small file took 0.10 s, and one scan of a folder of 200 such files took 0.30 s (scanner 1.5.0,
- * pattern engine only), so a folder scan is cheaper than a few dozen single scans.
+ * The delay and the limit are 500 ms and 20 files. Scanner 1.5.0 with YARA, one machine: one small
+ * file takes 0.12 s, 200 files in one folder scan take 2.9 s, and 3,000 files in a node_modules tree
+ * take 42 s. A scan of the folder would make every save wait, and it would scan ignored folders.
  *
  * CONTRIBUTING: Keep this free of `vscode` imports. The list of folders is fixed here and tested.
  */
@@ -20,7 +21,7 @@ import { isSameOrBelow } from "./paths";
 /** Changes that arrive within this time are grouped. */
 export const WATCH_DELAY_MS = 500;
 
-/** More files than this waiting from the watcher at once become one scan of the watched folder. */
+/** More files than this waiting from the watcher at once are not scanned. */
 export const WATCH_LIMIT = 20;
 
 /** A file below a folder with one of these names is never scanned by watch mode. */
@@ -48,10 +49,10 @@ export function literalGlob(name: string): string {
 /** The button of the message about a burst. */
 export const SCAN_FOLDER_BUTTON = "Scan folder";
 
-/** What the person is told when a burst of changes is scanned as one folder scan. */
+/** What the person is told when more files changed than watch mode scans. Nothing was scanned. */
 export function burstMessage(count: number, folder: string): string {
   return (
     `Bawbel: ${count} files changed at once, more than the limit of ${WATCH_LIMIT}. ` +
-    `One scan of ${folder} runs instead of ${count} single scans.`
+    `They are not scanned, and their old results were removed. Scan ${folder} to scan them.`
   );
 }
