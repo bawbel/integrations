@@ -9,7 +9,7 @@
  *
  * States, from the least to the most serious (the order used when many files are summed up):
  *   notscanned  no result for it
- *   nofindings  ALLOW, or a scanner older than 1.5.0 that printed no recommendation and no findings
+ *   nofindings  ALLOW, or a scanner older than 1.4.0 that printed no recommendation and no findings
  *   findings    a scanner that printed no recommendation, and findings to show
  *   review      the scanner recommends REVIEW, or printed a recommendation this code does not know,
  *               or said ALLOW and listed findings anyway
@@ -208,8 +208,8 @@ export function verdictOf(result: BawbelFileResult, activeFindings: number): Ver
     };
   }
 
-  // No recommendation: a scanner older than 1.5.0.
-  const noRecommendation = "This scanner did not print a recommendation. Scanner 1.5.0 or later does.";
+  // No recommendation: a scanner older than 1.4.0.
+  const noRecommendation = "This scanner did not print a recommendation. Scanner 1.4.0 or later does.";
   if (activeFindings > 0) {
     return {
       state: "findings", findings: activeFindings,
@@ -278,37 +278,42 @@ function key(filePath: string): string {
   return process.platform === "win32" ? resolved.toLowerCase() : resolved;
 }
 
+type Entry =
+  | { kind: "result";  result: BawbelFileResult }
+  | { kind: "failure"; verdict: Verdict };
+
 /**
- * The latest result for each file, and the targets whose last scan failed.
+ * The newest outcome for each path: a result for a file, or a failed scan of a target (a file or a
+ * folder). A path has one entry, so a scan that fails after a good one replaces it, and a good scan
+ * after a failed one replaces that. A failed scan of a folder has the folder's own entry and leaves
+ * the entries of the files in it as they were.
  * Nothing is stored on disk: a new session starts with every file not scanned.
  */
 export class ResultStore {
-  private results  = new Map<string, BawbelFileResult>();
-  private failures = new Map<string, Verdict>();
+  private entries = new Map<string, Entry>();
 
   /** Record what one scan request returned, and what the CLI did. */
   record(target: string, results: BawbelFileResult[], outcome: ScanOutcome): void {
-    this.failures.delete(key(target));
     if (results.length === 0) {
-      this.failures.set(key(target), failureVerdict(outcome));
+      this.entries.set(key(target), { kind: "failure", verdict: failureVerdict(outcome) });
       return;
     }
+    this.entries.delete(key(target));   // a good scan of the target ends an earlier failure of it
     this.recordResults(results);
   }
 
   /** Record results that arrive with no request, such as from watch mode. */
   recordResults(results: BawbelFileResult[]): void {
     for (const r of results) {
-      this.results.set(key(r.file_path), r);
-      this.failures.delete(key(r.file_path));
+      this.entries.set(key(r.file_path), { kind: "result", result: r });
     }
   }
 
-  /** The verdict for a file, or null when it has no result and no failed scan. */
+  /** The verdict for a path, or null when nothing has been recorded for it. */
   verdictForFile(filePath: string, activeFindings: number): Verdict | null {
-    const result = this.results.get(key(filePath));
-    if (result) { return verdictOf(result, activeFindings); }
-    return this.failures.get(key(filePath)) ?? null;
+    const entry = this.entries.get(key(filePath));
+    if (!entry) { return null; }
+    return entry.kind === "result" ? verdictOf(entry.result, activeFindings) : entry.verdict;
   }
 
   /**
@@ -358,12 +363,9 @@ export class ResultStore {
   }
 
   private verdicts(activeCountOf: (filePath: string) => number): Verdict[] {
-    const all: Verdict[] = [];
-    for (const r of this.results.values()) {
-      all.push(verdictOf(r, activeCountOf(r.file_path)));
-    }
-    all.push(...this.failures.values());
-    return all;
+    return [...this.entries.values()].map(e =>
+      e.kind === "result" ? verdictOf(e.result, activeCountOf(e.result.file_path)) : e.verdict
+    );
   }
 
   private worst(activeCountOf: (filePath: string) => number): Verdict | null {
