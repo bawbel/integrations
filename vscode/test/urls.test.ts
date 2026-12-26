@@ -45,3 +45,10 @@ test("a record URL is the base plus /records/ plus the percent-encoded id", () =
     "https://ave.example.test/records/a%2Fb%3Fc%23d",
   );
 });
+
+test("a finding with no AVE id has no record URL, and no URL ever ends in /records/null", () => {
+  for (const id of [null, undefined, "", "   "]) {
+    assert.equal(aveRecordUrl("https://api.aveproject.org", id), null, JSON.stringify(id));
+  }
+  assert.doesNotMatch(String(aveRecordUrl("https://api.aveproject.org", null)), /records\/null/);
+});

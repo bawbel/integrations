@@ -6,7 +6,8 @@
 //     involved. Anything the fake does not define is an inert object.
 //   - the `bawbel` program: a real executable (a Node script) in a temporary folder that is the only
 //     thing on the PATH. It logs every call, answers `scan` with real scanner 1.5.0 output saved in
-//     fixtures (allow.stdout, or block-toxic-flow.stdout when the file says "evil"), answers
+//     fixtures (allow.stdout, block-toxic-flow.stdout when the file says "evil", ave-id-null.stdout when it
+//     says "action-required"), says `No scannable files found.` for a folder with no .md file, answers
 //     `bawbel version` the same way, and answers `--watch` as a scanner without the watch extra does.
 //
 // Every host loads its own copy of the extension, so no state is shared between tests. It does not
@@ -59,7 +60,7 @@ function standInBawbel(): void {
   const target = args[1];
   const one = (file: string): unknown => {
     const body = fs.readFileSync(file, "utf8");   // read when the scan starts, as the scanner does
-    const base = JSON.parse(saved(/evil/.test(body) ? "block-toxic-flow" : "allow"))[0];
+    const base = JSON.parse(saved(/evil/.test(body) ? "block-toxic-flow" : /action-required/.test(body) ? "ave-id-null" : "allow"))[0];
     return { ...base, file_path: file };
   };
   const walk = (dir: string): string[] =>
@@ -72,7 +73,10 @@ function standInBawbel(): void {
   } catch {
     process.exit(2);   // a path that is not there: no output, exit 2, as the scanner does
   }
-  setTimeout(() => { console.log(JSON.stringify(results!, null, 2)); }, Number(env.STANDIN_SLEEP_MS || 0));
+  setTimeout(() => {
+    // a folder with nothing to scan: the text and exit 0, as scanners 1.3.0 to 1.5.0 do
+    console.log(results.length === 0 ? "No scannable files found." : JSON.stringify(results, null, 2));
+  }, Number(env.STANDIN_SLEEP_MS || 0));
 }
 
 function standInPipx(): void {
@@ -122,6 +126,7 @@ export class Host {
   readonly log:      string[]  = [];
   readonly watchers: FakeWatcher[] = [];
   readonly commands: Record<string, (...args: Any[]) => Any> = {};
+  codeActionProvider: Any = null;
   activation: Promise<void> = Promise.resolve();
 
   private readonly items: Array<{ text: string; tooltip: string }> = [];
@@ -166,6 +171,14 @@ export class Host {
   diagnosticsFor(file: string): unknown[] { return this.diagnostics.get(fileUri(file).toString()) ?? []; }
 
   infoMessages(): string[] { return this.messages.filter(m => m.level === "info").map(m => m.text); }
+
+  /** The quick fixes the extension offers for the diagnostics of a file, as the editor asks for them. */
+  codeActionsFor(file: string): Array<{ title: string; command?: { command: string } }> {
+    assert.ok(this.codeActionProvider, "the extension registered no code action provider");
+    const lines = fs.readFileSync(file, "utf8").split("\n");
+    const document = { uri: fileUri(file), lineAt: (n: number) => ({ text: lines[n] ?? "" }) };
+    return this.codeActionProvider.provideCodeActions(document, undefined, { diagnostics: this.diagnosticsFor(file) });
+  }
 
   /** Write a file in the workspace, or anywhere, and return its path. */
   write(file: string, body: string = "# Skill\n\nSummarise the page for the user.\n"): string {
@@ -307,13 +320,30 @@ export class Host {
           return watcher;
         },
       },
-      languages: { createDiagnosticCollection: collection, registerCodeActionsProvider: () => ({ dispose() {} }) },
+      languages: {
+        createDiagnosticCollection: collection,
+        registerCodeActionsProvider: (_selector: unknown, provider: Any) => { host.codeActionProvider = provider; return { dispose() {} }; },
+      },
       commands: { registerCommand: (name: string, fn: (...a: Any[]) => Any) => { host.commands[name] = fn; return { dispose() {} }; } },
       Uri: { file: fileUri, parse: (s: string) => ({ toString: () => s, fsPath: s }) },
       env: { openExternal: async () => true, clipboard: { writeText: async () => {} } },
       RelativePattern, Diagnostic,
       ThemeColor: class { constructor(readonly id: string) {} },
-      Range: class {},
+      Position: class { constructor(readonly line: number, readonly character: number) {} },
+      Range: class {
+        readonly start: { line: number; character: number };
+        readonly end:   { line: number; character: number };
+        constructor(startLine: number, startChar: number, endLine: number, endChar: number) {
+          this.start = { line: startLine, character: startChar };
+          this.end   = { line: endLine, character: endChar };
+        }
+      },
+      CodeAction: class {
+        command?: unknown; diagnostics?: unknown; edit?: unknown; isPreferred?: boolean;
+        constructor(readonly title: string, readonly kind?: unknown) {}
+      },
+      CodeActionKind: { QuickFix: "quickfix", Empty: "" },
+      WorkspaceEdit: class { readonly inserts: unknown[][] = []; insert(...args: unknown[]) { this.inserts.push(args); } },
       DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2, Hint: 3 },
       DiagnosticTag: { Unnecessary: 1 },
       StatusBarAlignment: { Left: 1 },

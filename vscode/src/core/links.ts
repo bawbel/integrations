@@ -13,8 +13,8 @@ export function aveApiUrl(): string {
   return resolveAveApiUrl(vscode.workspace.getConfiguration("bawbel").get("aveApiUrl"));
 }
 
-/** The link to one AVE record. */
-export function aveRecordLink(aveId: string): string {
+/** The link to one AVE record, or null for a finding that has no AVE record. */
+export function aveRecordLink(aveId: string | null | undefined): string | null {
   return aveRecordUrl(aveApiUrl(), aveId);
 }
 

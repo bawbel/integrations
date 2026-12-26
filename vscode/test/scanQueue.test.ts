@@ -9,6 +9,8 @@
 //   - more files waiting from the watcher than the limit are not scanned: they are dropped and
 //     reported together, and saves and commands are not counted
 //   - a delete drops what waits for the file or folder, and a result that arrives for it is not shown
+//   - a burst that arrives while a scan runs: the files that scan covers are reported again after its
+//     result is shown, so that an old result does not come back
 //   - stopping the watcher drops what the watcher asked for; saves and commands are kept
 
 import { test } from "node:test";
@@ -59,6 +61,7 @@ function rig(overrides: Partial<QueueOptions> = {}) {
   const shown: string[] = [];
   const done: Array<{ target: string; shown: boolean }> = [];
   const bursts: string[][] = [];
+  const stale: string[][] = [];
   const errors: string[] = [];
   let active = 0;
   let mostActive = 0;
@@ -72,6 +75,7 @@ function rig(overrides: Partial<QueueOptions> = {}) {
       failers.push((e: Error) => { active--; reject(e); });
     }),
     onBurst: files => bursts.push(files),
+    onStale: files => stale.push(files),
     onDone: (request, _source, wasShown) => done.push({ target: request.target, shown: wasShown }),
     onError: (request, error) => errors.push(`${request.target}: ${(error as Error).message}`),
     ...overrides,
@@ -79,7 +83,7 @@ function rig(overrides: Partial<QueueOptions> = {}) {
 
   let finished = 0;
   return {
-    queue, timers, started, shown, done, bursts, errors,
+    queue, timers, started, shown, done, bursts, stale, errors,
     get mostActive() { return mostActive; },
     targets: () => started.map(s => s.request.target),
     /** Finish the oldest scan that has not finished. */
@@ -398,4 +402,82 @@ test("stopping everything drops every waiting scan and the timer", async () => {
   await r.finish();
   assert.deepEqual(r.targets(), ["/work/ws/running.md"]);
   assert.deepEqual(r.shown, []);
+});
+
+// ── A burst that arrives while a scan runs ───────────────────────────────────
+
+test("a dropped file that the running scan of that file covers is reported again after its result is shown", async () => {
+  const r = rig();
+  const target = "/work/ws/a.md";
+  r.queue.add(file(target), "command");
+  await settle();
+  const others = over(LIMIT);
+  for (const t of [target, ...others]) { r.queue.add(file(t), "watch"); }
+  await r.timers.advance(DELAY);
+  assert.deepEqual(r.bursts, [[target, ...others]]);
+  assert.deepEqual(r.stale, [], "reported before the scan was over");
+
+  await r.finish();
+
+  assert.deepEqual(r.shown, [target], "the scan result was not shown");
+  assert.deepEqual(r.stale, [[target]]);
+});
+
+test("dropped files below the folder that a running scan covers are reported again, and files elsewhere are not", async () => {
+  const r = rig();
+  const folder: ScanRequest = { scope: "folder", target: "/work/ws/docs", mode: "full" };
+  r.queue.add(folder, "command");
+  await settle();
+  const inside = ["/work/ws/docs/a.md", "/work/ws/docs/deep/b.md"];
+  const outside = ["/work/ws/other/c.md", "/work/ws/docs2/d.md"];
+  for (const t of [...inside, ...outside]) { r.queue.add(file(t), "watch"); }
+  await r.timers.advance(DELAY);
+  assert.deepEqual(r.bursts, [[...inside, ...outside]]);
+
+  await r.finish();
+
+  assert.deepEqual(r.shown, ["/work/ws/docs"]);
+  assert.deepEqual(r.stale, [inside], "a file that the scan did not cover was reported, or one that it covered was not");
+});
+
+test("every burst that arrives while the scan runs is reported once its result is shown", async () => {
+  const r = rig();
+  r.queue.add({ scope: "workspace", target: "/work/ws", mode: "full" }, "command");
+  await settle();
+  const first = over(LIMIT + 1);
+  const second = over(LIMIT + 1).map(t => t.replace("/f", "/g"));
+  for (const t of first) { r.queue.add(file(t), "watch"); }
+  await r.timers.advance(DELAY);
+  for (const t of second) { r.queue.add(file(t), "watch"); }
+  await r.timers.advance(DELAY);
+
+  await r.finish();
+
+  assert.deepEqual(r.stale.flat().sort(), [...first, ...second].sort());
+});
+
+test("a burst before a scan starts is not reported as stale for that scan", async () => {
+  const r = rig();
+  const targets = over(LIMIT + 1);
+  for (const t of targets) { r.queue.add(file(t), "watch"); }
+  await r.timers.advance(DELAY);
+  r.queue.add(file(targets[0]), "command");
+  await settle();
+  await r.finish();
+  assert.deepEqual(r.stale, []);
+});
+
+test("a scan that was cancelled is not followed by a report of stale files", async () => {
+  const r = rig();
+  const target = "/work/ws/a.md";
+  r.queue.add(file(target), "command");
+  await settle();
+  for (const t of [target, ...over(LIMIT)]) { r.queue.add(file(t), "watch"); }
+  await r.timers.advance(DELAY);
+  r.queue.remove(target);
+
+  await r.finish();
+
+  assert.deepEqual(r.shown, []);
+  assert.deepEqual(r.stale, []);
 });

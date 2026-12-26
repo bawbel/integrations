@@ -15,6 +15,9 @@
  *     reported together, and the caller tells the person. No scan of the folder replaces them: with
  *     YARA a folder of 200 files took 2.9 s and 3,000 files in node_modules took 42 s, and every
  *     save waits behind a scan that long. Saves and commands are not counted, and never dropped.
+ *   - A burst that arrives while a scan runs drops its files like any burst. If that scan covers one
+ *     of them (the file itself, or a folder above it), its result would put an old result back, so
+ *     those files are reported again once the result is shown.
  *   - A delete drops what waits for the file or folder, and the result of a running scan of it is not
  *     shown. A path deleted while any scan runs is reported after its result is shown, because a
  *     folder scan can carry a result for a file that is gone.
@@ -56,11 +59,13 @@ export interface QueueOptions {
   onError?:     (request: ScanRequest, error: unknown) => void;
   /** Paths that were deleted while a scan ran, reported after its result is shown. */
   onRemoved?:   (paths: string[]) => void;
+  /** Dropped files that the scan that was running covers: reported after its result is shown. */
+  onStale?:     (files: string[]) => void;
   log?:         (line: string) => void;
 }
 
 interface Entry   { key: string; request: ScanRequest; source: ScanSource; }
-interface Running extends Entry { cancelled: boolean; removed: string[]; }
+interface Running extends Entry { cancelled: boolean; removed: string[]; stale: Set<string>; }
 
 export class ScanQueue {
   private readonly grouping = new Map<string, Entry>();   // waiting for the delay to be over
@@ -154,7 +159,16 @@ export class ScanQueue {
     if (files.length <= this.options.limit) { return; }
     for (const entry of files) { this.ready.delete(entry.key); }
     this.log(`[queue] ${files.length} files changed at once, more than the limit of ${this.options.limit}: not scanned`);
-    this.options.onBurst?.(files.map(e => e.request.target));
+    const dropped = files.map(e => e.request.target);
+    this.options.onBurst?.(dropped);
+
+    // the scan that runs now read these files before the burst: its result is old for them
+    const running = this.current;
+    if (running) {
+      for (const target of dropped) {
+        if (isSameOrBelow(target, running.key)) { running.stale.add(target); }
+      }
+    }
   }
 
   private pump(): void {
@@ -171,7 +185,7 @@ export class ScanQueue {
 
   private async run(entry: Entry): Promise<void> {
     const o = this.options;
-    const running: Running = { ...entry, cancelled: false, removed: [] };
+    const running: Running = { ...entry, cancelled: false, removed: [], stale: new Set() };
     this.current = running;
     o.onStart?.(entry.request, entry.source);
 
@@ -187,6 +201,9 @@ export class ScanQueue {
     try {
       if (shown && show !== null) { show(); }
       if (running.removed.length > 0) { o.onRemoved?.(running.removed); }
+      // a file that was deleted meanwhile has nothing to be marked
+      const stale = [...running.stale].filter(f => !running.removed.some(gone => isSameOrBelow(f, gone)));
+      if (shown && stale.length > 0) { o.onStale?.(stale); }
     } catch (error) {
       o.onError?.(entry.request, error);
     }

@@ -16,6 +16,7 @@ import * as path from "path";
 import * as vscode from "vscode";
 import { BawbelFinding, SUPPRESS_FILE } from "../core/types";
 import { aveRecordLink } from "../core/links";
+import { aveIdOf, findingId } from "../core/findingId";
 import { isSuppressed, loadSuppressions } from "../core/suppressions";
 import { DiagnosticsManager } from "./diagnostics";
 
@@ -74,13 +75,14 @@ export class BawbelCodeActionProvider implements vscode.CodeActionProvider {
     for (const diag of context.diagnostics) {
       if (diag.source !== "Bawbel") { continue; }
 
-      const aveId   = typeof diag.code === "object" ? String(diag.code.value) : "";
+      // the code is the AVE id with a link, or the rule id of a finding that has no AVE record
+      const code    = typeof diag.code === "object" ? String(diag.code.value) : String(diag.code ?? "");
       const line    = diag.range.start.line + 1;
 
       // Find matching cached finding
       const finding = this.diagnosticsManager
         .getCachedFindings(filePath)
-        .find(f => f.ave_id === aveId && f.line === line);
+        .find(f => findingId(f) === code && f.line === line);
 
       if (!finding) { continue; }
 
@@ -150,17 +152,21 @@ export class BawbelCodeActionProvider implements vscode.CodeActionProvider {
         actions.push(unsuppress);
       }
 
-      // ── AVE record link, always shown ─────────────────────────────────
-      const details       = new vscode.CodeAction(
-        `$(link-external) View the ${aveId} record`,
-        vscode.CodeActionKind.Empty
-      );
-      details.command     = {
-        command:   "vscode.open",
-        title:     "Open AVE record",
-        arguments: [vscode.Uri.parse(aveRecordLink(aveId))],
-      };
-      actions.push(details);
+      // ── AVE record link: only for a finding that has an AVE record ───
+      const aveId = aveIdOf(finding);
+      const link  = aveRecordLink(aveId);
+      if (aveId !== null && link !== null) {
+        const details       = new vscode.CodeAction(
+          `$(link-external) View the ${aveId} record`,
+          vscode.CodeActionKind.Empty
+        );
+        details.command     = {
+          command:   "vscode.open",
+          title:     "Open AVE record",
+          arguments: [vscode.Uri.parse(link)],
+        };
+        actions.push(details);
+      }
     }
 
     return actions;

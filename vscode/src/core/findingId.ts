@@ -1,0 +1,25 @@
+/**
+ * core/findingId.ts: the id the extension shows for a finding
+ *
+ * No `vscode` import, so `npm test` can run it.
+ *
+ * A rule has an `ave_id` "if a record exists, else None" (scanner 1.5.0). Four rules of 1.5.0 have
+ * none, and their findings print `"ave_id": null`. A finding with no AVE id is shown by its rule id:
+ * no `AVE:` line, no link to a record, and the rule id as the code of the diagnostic.
+ */
+
+export interface FindingIds {
+  rule_id: string;
+  ave_id?: string | null;
+}
+
+/** The AVE id of a finding, or null when it has no AVE record. A blank id counts as none. */
+export function aveIdOf(finding: FindingIds): string | null {
+  const id = finding.ave_id;
+  return typeof id === "string" && id.trim() !== "" ? id.trim() : null;
+}
+
+/** The id shown for a finding, and the value of its diagnostic code: the AVE id, else the rule id. */
+export function findingId(finding: FindingIds): string {
+  return aveIdOf(finding) ?? finding.rule_id;
+}

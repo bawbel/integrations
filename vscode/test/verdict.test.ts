@@ -29,7 +29,7 @@ function withRecommendation(base: BawbelFileResult, recommendation: unknown): Ba
 const joined = (lines: string[]) => lines.join("\n");
 
 const ALL_STATES: StatusState[] = [
-  "notscanned", "nofindings", "findings", "review", "block", "error",
+  "notscanned", "nothing", "nofindings", "findings", "review", "block", "error",
   "scanning", "installing", "watching",
 ];
 
@@ -524,4 +524,63 @@ test("a changed file that was not scanned is counted as not scanned in the sessi
   store.record("/work/b.md", [b], outcome("/work/b.md", {}));
   store.invalidate("/work/a.md");
   assert.match(joined(store.statusFor("/work/b.md", noCount, watchingLive).detail), /1 not scanned/);
+});
+
+// ── An empty folder ──────────────────────────────────────────────────────────
+
+const NO_SCANNABLE = "No scannable files found.";
+
+function emptyFolder(scanner: Scanner, overrides: Partial<ScanOutcome> = {}): ResultStore {
+  const stdout = fixture(scanner, "empty-folder");
+  const { results, error } = parseCliOutput(stdout, "/work/empty");
+  const store = new ResultStore();
+  store.record("/work/empty", results, outcome("/work/empty", {
+    exitCode: 0, parseError: error, firstOutputLine: stdout.split("\n")[0], ...overrides,
+  }));
+  return store;
+}
+
+for (const scanner of ["scanner-1.5.0", "scanner-1.4.0", "scanner-1.3.0"] as const) {
+  test(`an empty folder is nothing to scan, not a scan error (${scanner})`, () => {
+    assert.equal(fixture(scanner, "empty-folder").trim(), NO_SCANNABLE);
+    const v = emptyFolder(scanner).verdictForFile("/work/empty", 0);
+    assert.equal(v?.state, "nothing");
+    const text = joined(v?.detail ?? []);
+    assert.match(text, /No scannable files found/);
+    assert.doesNotMatch(text, /failed/i);
+  });
+}
+
+test("the status bar says nothing to scan for it, with no colour", () => {
+  const view = viewOf("nothing", 0, ["detail"]);
+  assert.match(view.text, /nothing to scan/);
+  assert.doesNotMatch(view.text, /error|scan error/i);
+  assert.equal(view.background, "none");
+});
+
+test("with no active file the bar shows nothing to scan for an empty folder, and the session line counts it", () => {
+  const status = emptyFolder("scanner-1.5.0").statusFor(undefined, noCount, live);
+  assert.equal(status.state, "nothing");
+  assert.match(joined(status.detail), /1 nothing to scan/);
+});
+
+test("the same text with a non-zero exit is still a scan error", () => {
+  const v = emptyFolder("scanner-1.5.0", { exitCode: 1 }).verdictForFile("/work/empty", 0);
+  assert.equal(v?.state, "error");
+});
+
+test("another text with exit 0 is still a scan error, with what the scanner printed", () => {
+  const v = emptyFolder("scanner-1.5.0", { firstOutputLine: "Something else went wrong." }).verdictForFile("/work/empty", 0);
+  assert.equal(v?.state, "error");
+  assert.match(joined(v?.detail ?? []), /Something else went wrong/);
+});
+
+test("an empty folder is less serious than a result: the worst result of the session wins", () => {
+  const store = emptyFolder("scanner-1.5.0");
+  const clean = { ...result("scanner-1.5.0", "allow"), file_path: "/work/a.md" };
+  store.record("/work/a.md", [clean], outcome("/work/a.md", {}));
+  assert.equal(store.statusFor(undefined, noCount, live).state, "nofindings");
+  const bad = { ...result("scanner-1.5.0", "block-toxic-flow"), file_path: "/work/bad.md" };
+  store.record("/work/bad.md", [bad], outcome("/work/bad.md", {}));
+  assert.equal(store.statusFor(undefined, noCount, live).state, "block");
 });

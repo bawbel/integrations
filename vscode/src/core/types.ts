@@ -15,7 +15,7 @@
 
 export interface BawbelFinding {
   rule_id:     string;
-  ave_id:      string;
+  ave_id:      string | null;   // null for a rule that has no AVE record: never link to it
   title:       string;
   description: string;
   severity:    Severity;
@@ -96,6 +96,7 @@ export interface ScanRequest {
 /** What a scan said about one file, or about a target that could not be scanned. */
 export type VerdictState =
   | "notscanned"   // no result for it
+  | "nothing"      // the scanner found no file it can scan in the target (an empty folder)
   | "nofindings"   // ALLOW, or an older scanner that printed no recommendation and no findings
   | "findings"     // findings to show, from a scanner that printed no recommendation
   | "review"       // the scanner recommends REVIEW

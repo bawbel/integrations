@@ -110,6 +110,7 @@ const queue: ScanQueue = new ScanQueue({
   onBurst:      files => tellAboutBurst(files),
   onError:      (request, error) => log.appendLine(`[scanner] ${request.target}: ${String(error)}`),
   onRemoved:    paths => paths.forEach(forgetPath),
+  onStale:      files => markNotScanned(files),
   log:          line => log.appendLine(line),
 });
 
@@ -125,11 +126,7 @@ const watch: WatchController = new WatchController({
  * button that scans the watched folder as a normal command. No second message while one is open.
  */
 function tellAboutBurst(files: string[]): void {
-  for (const file of files) {
-    store.invalidate(file);
-    diagnostics.forget(file);
-  }
-  refreshStatusBar();
+  markNotScanned(files);
 
   const folder = watch.folderRequest();
   if (!folder || burstMessageOpen) { return; }
@@ -140,6 +137,18 @@ function tellAboutBurst(files: string[]): void {
       burstMessageOpen = false;
       if (choice === SCAN_FOLDER_BUTTON) { queue.add(folder, "command"); }
     });
+}
+
+/**
+ * Files changed and are not scanned: their result and squiggles are removed, and the bar shows "not
+ * scanned" for them. Also for files that a scan covered while the burst arrived: its result is old.
+ */
+function markNotScanned(files: string[]): void {
+  for (const file of files) {
+    store.invalidate(file);
+    diagnostics.forget(file);
+  }
+  refreshStatusBar();
 }
 
 /** A file or folder is gone: its stored result and its squiggles go with it. */
@@ -284,7 +293,12 @@ async function cmdScanFolder(): Promise<void> {
 }
 
 async function cmdStartWatch(): Promise<void> {
-  if (!scanner) { return; }
+  // A command the person starts, so it may ask to install, like Scan Current File.
+  if (!scanner) {
+    const found = await ensureCLI();
+    if (!found) { refreshStatusBar(); return; }
+    adoptCLI(found);
+  }
   if (watch.isWatching) { vscode.window.showInformationMessage("Bawbel: watch mode already active."); return; }
 
   const config = vscode.workspace.getConfiguration("bawbel");

@@ -19,6 +19,7 @@ import {
   SUPPRESS_FILE,
 } from "../core/types";
 import { aveRecordLink } from "../core/links";
+import { aveIdOf, findingId } from "../core/findingId";
 import { isSameOrBelow } from "../core/paths";
 import { getRemediation, hasSpecificRemediation } from "../core/remediation";
 import { isSuppressed, loadSuppressions } from "../core/suppressions";
@@ -91,7 +92,8 @@ function filterInlineIgnored(
     );
     if (ruleMatch) {
       const targets = ruleMatch[1].split(",").map(s => s.trim());
-      if (targets.includes(f.rule_id) || targets.includes(f.ave_id)) {
+      const ave = aveIdOf(f);
+      if (targets.includes(f.rule_id) || (ave !== null && targets.includes(ave))) {
         return false;
       }
     }
@@ -232,6 +234,8 @@ export class DiagnosticsManager {
     const fix      = getRemediation(f.rule_id, f.description);
     const fixLabel = hasSpecificRemediation(f.rule_id) ? "How to fix" : "Guidance";
     const owasp    = f.owasp?.join(", ") ?? "";
+    const ave      = aveIdOf(f);
+    const link     = aveRecordLink(ave);   // null for a finding with no AVE record
 
     const message = [
       `${emoji} [${f.severity}] ${f.title}`,
@@ -242,20 +246,17 @@ export class DiagnosticsManager {
       `  ${fix}`,
       "",
       [
-        `AVE: ${f.ave_id}`,
+        ave !== null ? `AVE: ${ave}` : `Rule: ${f.rule_id}`,
         typeof f.aivss_score === "number" ? `AIVSS: ${f.aivss_score}/10` : "",
         `Engine: ${f.engine}`,
       ].filter(Boolean).join("  |  "),
       owasp     ? `OWASP: ${owasp}` : "",
-      `Details: ${aveRecordLink(f.ave_id)}`,
+      link !== null ? `Details: ${link}` : undefined,
     ].filter(s => s !== undefined).join("\n");
 
     const diag   = new vscode.Diagnostic(range, message, vsSev);
     diag.source  = "Bawbel";
-    diag.code    = {
-      value:  f.ave_id,
-      target: vscode.Uri.parse(aveRecordLink(f.ave_id)),
-    };
+    diag.code    = diagnosticCode(f);
 
     if (f.severity === "LOW") {
       diag.tags = [vscode.DiagnosticTag.Unnecessary];
@@ -277,10 +278,16 @@ export class DiagnosticsManager {
     );
     diag.source = "Bawbel";
     diag.tags   = [vscode.DiagnosticTag.Unnecessary];
-    diag.code   = {
-      value:  f.ave_id,
-      target: vscode.Uri.parse(aveRecordLink(f.ave_id)),
-    };
+    diag.code   = diagnosticCode(f);
     return diag;
   }
+}
+
+/**
+ * The code of a diagnostic: the AVE id with a link to its record, or, for a finding that has no AVE
+ * record, the rule id alone. The quick fixes find the finding again by this value (see codeActions.ts).
+ */
+function diagnosticCode(f: BawbelFinding): string | { value: string; target: vscode.Uri } {
+  const link = aveRecordLink(f.ave_id);
+  return link === null ? findingId(f) : { value: findingId(f), target: vscode.Uri.parse(link) };
 }
