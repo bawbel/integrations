@@ -6,12 +6,7 @@
     "sourceMap": false
   },
   "include": [
-    "src/core/parser.ts",
-    "src/core/remediation.ts",
-    "src/core/urls.ts",
-    "src/core/install.ts",
-    "src/core/types.ts",
-    "src/core/verdict.ts",
+    "src/**/*.ts",
     "test/**/*.ts"
   ],
   "exclude": ["node_modules", ".vscode-test"]

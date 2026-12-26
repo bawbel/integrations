@@ -309,6 +309,9 @@ export class ResultStore {
     }
   }
 
+  /** Forget what is stored for a path, and for the files below it. Before the change: nothing. */
+  forget(_filePath: string): void { /* nothing is removed */ }
+
   /** The verdict for a path, or null when nothing has been recorded for it. */
   verdictForFile(filePath: string, activeFindings: number): Verdict | null {
     const entry = this.entries.get(key(filePath));
