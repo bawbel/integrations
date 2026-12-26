@@ -7,6 +7,8 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import * as fs from "node:fs";
+import * as path from "node:path";
 import { parseCliOutput } from "../src/core/parser";
 import { BawbelFileResult, StatusState } from "../src/core/types";
 import { ResultStore, ScanOutcome, summaryLine, verdictOf, viewOf } from "../src/core/verdict";
@@ -196,6 +198,19 @@ test("with no CLI the state is not scanned, and the tooltip says the CLI was not
   const status = new ResultStore().statusFor("/work/a.md", noCount, { watching: false, cliFound: false });
   assert.equal(status.state, "notscanned");
   assert.match(joined(status.detail), /not found/);
+});
+
+test("with no CLI the tooltip names the install command by the title it has in package.json", () => {
+  // out-test/test/verdict.test.js is two directories below the extension root.
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "package.json"), "utf8"));
+  const command = manifest.contributes.commands.find((c: { command: string }) => c.command === "bawbel.installCLI");
+  assert.ok(command, "package.json has no bawbel.installCLI command");
+
+  const status = new ResultStore().statusFor("/work/a.md", noCount, { watching: false, cliFound: false });
+  assert.ok(
+    joined(status.detail).includes(`"${command.title}"`),
+    `the tooltip does not name "${command.title}": ${joined(status.detail)}`
+  );
 });
 
 test("a file with no result is not scanned, even when another file has no findings", () => {
