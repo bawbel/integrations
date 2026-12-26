@@ -2,7 +2,27 @@
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-26
+
+### Security
+- A program is started without a shell on every platform. On Windows the extension used the shell, and
+  the path of the scanned file was part of the command line, so a file name could be read as a
+  command. On Windows a program is now looked up in the absolute folders of the PATH only, not in the
+  current folder or in the workspace. A `.cmd` or `.bat` file can no longer be used as `bawbel`,
+  `pipx` or `uv` there; the installers of pipx, uv and pip create a `.exe`.
+- `bawbel.bawbelPath` and `bawbel.aveApiUrl` are read from the user settings, not from the settings of
+  a workspace. A repository could name the program that the extension starts. If you set one of them in
+  a `.vscode/settings.json`, move it to your user settings.
+- The scanner's LLM stage does not run for a scan on save or in watch mode. It runs, if you have set it
+  up, for a scan or report that you start with a command.
+- The extension says that it needs a trusted workspace and files on disk.
+
 ### Added
+- The titles of the quick fixes are plain text. They held codes such as `$(shield)`.
+- The hover of a finding with no line says so, and that it is shown at the first line of the file.
+  For a rule with no description it gives a general hint, not the text `YARA rule matched`.
+- A time limit for each program: 2 minutes for a file, 30 minutes for a folder. A scan that takes
+  longer is stopped and shown as `scan error`.
 - `bawbel.aveApiUrl` setting: the base URL for AVE record links (default
   https://api.aveproject.org). A value that is not an http(s) URL falls back to the default.
 
@@ -10,8 +30,8 @@
 - The README and the Marketplace description say what is true today. They give no count of rules and no
   timing. They say that a scan runs every engine that is installed in the CLI, and that when the CLI has
   the `llm` extra and `BAWBEL_LLM_MODEL` or a provider key is set, the scanner's LLM stage sends the
-  text of the file to that provider on every scan, including every scan on save;
-  `BAWBEL_LLM_ENABLED=false` stops it. They say how to install the CLI, what each state of the status bar means, and what the
+  text of the file to that provider for a scan or report that you start; `BAWBEL_LLM_ENABLED=false`
+  stops it. They say how to install the CLI, what each state of the status bar means, and what the
   extension does not do: it reports what the scanner finds in the text of a file, `no findings` does
   not mean there is no risk, a script next to a skill may not be read, and it blocks nothing.
 - The Marketplace version badge is removed from the README: the service that drew it has retired it.

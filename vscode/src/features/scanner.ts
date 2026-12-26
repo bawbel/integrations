@@ -11,17 +11,24 @@
  */
 
 import * as vscode from "vscode";
-import { runCommand } from "../core/cli";
+import { LIMITS, runProgram } from "../core/run";
 import { parseCliOutput } from "../core/parser";
 import { BawbelFileResult, ScanRequest } from "../core/types";
 import { ScanOutcome, summaryLine } from "../core/verdict";
 
 // ── Engines ───────────────────────────────────────────────────────────────────
 // No scan passes a list of engines: a scan on save, a command, a folder scan and watch mode all run
-// every engine that is installed in the CLI. The lines below, which would limit some scans to
+// every engine that is installed in the CLI, except that the LLM stage runs for a command only. The lines below, which would limit some scans to
 // pattern and YARA, are commented out and stay so.
 // const ENGINES_FAST = "pattern,yara";
 // const ENGINES_FULL = undefined; // undefined = CLI default (all configured engines)
+
+/**
+ * The settings of the CLI for a scan that no person asked for: a save, or watch mode. The LLM stage
+ * and the LLM filter send the file text to a provider, so they run only for a command. Two variables,
+ * because scanner 1.3.0 does not switch the filter off with the first.
+ */
+const BACKGROUND_ENV = { BAWBEL_LLM_ENABLED: "false", BAWBEL_META_ANALYZER_ENABLED: "false" };
 
 // ── Scanner ───────────────────────────────────────────────────────────────────
 
@@ -43,12 +50,17 @@ export class Scanner {
   /**
    * Run a single scan. It never throws: a scan that fails has no results, and the outcome says why.
    * Nothing here stops a second scan from running at the same time; the queue runs one at a time.
+   *
+   * @param byCommand - a person started this scan, so the LLM stage may run if they have set it up
    */
-  async scan(request: ScanRequest): Promise<ScanDone> {
+  async scan(request: ScanRequest, byCommand: boolean): Promise<ScanDone> {
     const args = this.buildArgs(request);
     this.log.appendLine(`\n$ ${this.bawbelPath} ${args.join(" ")}`);
 
-    const res = await runCommand(this.bawbelPath, args);
+    const res = await runProgram(this.bawbelPath, args, {
+      timeoutMs: request.scope === "file" ? LIMITS.file : LIMITS.folder,
+      env:       byCommand ? undefined : BACKGROUND_ENV,
+    });
 
     this.log.appendLine(`[scanner] exit: ${res.code}`);
     if (res.stderr.trim()) {

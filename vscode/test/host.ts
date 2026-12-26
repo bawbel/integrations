@@ -50,7 +50,10 @@ function standInBawbel(): void {
     fs.readFileSync(path.join(env.STANDIN_FIXTURES as string, "scanner-1.5.0", `${name}.stdout`), "utf8");
 
   if (args[0] === "--version") { console.log("Bawbel Scanner v1.5.0"); process.exit(0); }
-  if (env.STANDIN_LOG) { fs.appendFileSync(env.STANDIN_LOG, args.join(" ") + "\n"); }
+  if (env.STANDIN_LOG) {
+    fs.appendFileSync(env.STANDIN_LOG, args.join(" ") + "\n");
+    fs.appendFileSync(`${env.STANDIN_LOG}.llm`, `${env.BAWBEL_LLM_ENABLED ?? "unset"} ${env.BAWBEL_META_ANALYZER_ENABLED ?? "unset"}\n`);
+  }
   if (args.includes("--watch")) {
     // what scanner 1.5.0 prints without the watch extra, exit 1
     console.log('watchdog not installed. Run: pip install "bawbel-scanner[watch]"');
@@ -179,6 +182,12 @@ export class Host {
 
   /** The `bawbel scan` calls. */
   scans(): string[] { return this.calls().filter(c => c.startsWith("scan ")); }
+
+  /** For each `bawbel` call: BAWBEL_LLM_ENABLED and BAWBEL_META_ANALYZER_ENABLED as the program got them. */
+  llmSettings(): string[] {
+    const file = path.join(this.dir, "calls.log.llm");
+    return fs.existsSync(file) ? fs.readFileSync(file, "utf8").split("\n").filter(Boolean) : [];
+  }
 
   bar(): { text: string; tooltip: string } { return this.items[0]; }
 

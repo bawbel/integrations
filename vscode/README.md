@@ -32,7 +32,7 @@ The status bar shows the result for the file in the active editor. Hover it for 
 | `Bawbel: N finding(s)` | The scanner reported findings, and it is older than 1.4.0, so it printed no recommendation. The squiggles show them. |
 | `Bawbel: REVIEW` | The scanner recommends that a person looks at the file. The tooltip gives the reason, for example an executable file next to the skill that the scanner did not read (it names the file, scanner 1.5.0 and later), or an engine that failed. When there are findings, the status bar adds their number. |
 | `Bawbel: BLOCK` | The scanner recommends BLOCK. The tooltip says why, and the status bar adds the number of findings when there are any. The extension itself blocks nothing. |
-| `Bawbel: scan error` | The scan failed: the scanner stopped with an error, printed something the extension cannot read, or refused the file (a symlink, for example). The tooltip says what the scanner printed. |
+| `Bawbel: scan error` | The scan failed: the scanner stopped with an error, printed something the extension cannot read, took longer than the time limit (2 minutes for a file, 30 minutes for a folder), or refused the file (a symlink, for example). The tooltip says what the scanner printed. |
 | `Bawbel: not scanned` | There is no result for this file in this session, or the result is out of date: the file has unsaved changes after Ignore this line, or it changed in a burst of changes that watch mode did not scan. Results are kept in memory only, so a new session starts with every file not scanned. |
 | `Bawbel: nothing to scan` | The scanner found no file it can scan in the folder you scanned, an empty folder for example. |
 | `Bawbel: watching` | Watch mode is on, and this file has no result yet. |
@@ -48,19 +48,21 @@ REVIEW and BLOCK are the scanner's recommendation, which scanner 1.4.0 and later
 - It reports what the scanner finds in the text of a file. It does not decide whether a component can be trusted.
 - `no findings` does not mean there is no risk. The scanner reports what its rules and engines recognise, and a file can say nothing that they recognise and still do harm.
 - Scripts and other files next to a skill may not be read. A scan on save reads the one file, so `SKILL.md` can show `no findings` while a script next to it was not scanned. When you scan the folder, scanner 1.5.0 recommends REVIEW and names an executable file that it did not read. Older scanners do not.
+- It does not run in a workspace that you have not trusted (Restricted Mode).
 - It blocks nothing. BLOCK and REVIEW are the scanner's recommendation, shown as text. The extension does not stop a skill from being installed, loaded or run. It changes your files only when you ask: Ignore this line adds a comment to the open document, and Suppress writes `.bawbel-suppress.json`.
 
 ---
 
 ## Scans, engines and your data
 
-A scan on save runs `bawbel scan <file> --format json` with no list of engines, so it runs every engine that is installed in the CLI. `bawbel version` lists them. A scan of the active file, of a folder or of the workspace, and a scan by watch mode, do the same.
+A scan on save runs `bawbel scan <file> --format json` with no list of engines, so it runs every engine that is installed in the CLI. `bawbel version` lists them. A scan of the active file, of a folder or of the workspace, and a scan by watch mode, do the same. The LLM stage is the exception, see below.
 
 The extension makes no network request of its own. It runs the `bawbel` command, and it opens a link in your browser when you click one. Installing the CLI with pipx or uv downloads the package, after you say yes.
 
 The scanner has an LLM stage. It runs when the CLI has the `llm` extra installed, and `BAWBEL_LLM_MODEL` is set, or a provider API key is set, such as `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`.
-The stage then sends the text of the file to that provider on every scan, including every scan on save.
-The text is cut to the length that `BAWBEL_LLM_MAX_CHARS` sets. `BAWBEL_LLM_ENABLED=false` stops the stage.
+The stage then sends the text of the file to that provider, for each scan or report that you start with a command.
+The extension switches the stage off for every scan on save and for watch mode, so no file text is sent only because you saved a file.
+The text is cut to the length that `BAWBEL_LLM_MAX_CHARS` sets. `BAWBEL_LLM_ENABLED=false` stops the stage for commands too.
 The extension runs the CLI with the environment that VS Code was started with, so the variables come from there.
 
 ---
@@ -69,7 +71,7 @@ The extension runs the CLI with the environment that VS Code was started with, s
 
 - **Inline diagnostics**: red and yellow squiggles on the lines of the findings. `bawbel.failOnSeverity` sets where red starts
 - **Hover details**: severity, matched text, the AVE ID when the rule has an AVE record, the AIVSS score and the OWASP tags
-- **"How to fix"**: a fix hint for the rules that have one, and for the others the scanner's own description of the finding, labelled "Guidance"
+- **"How to fix"**: a fix hint for the rules that have one, and for the others the scanner's own description of the finding, or a general hint when it has none, labelled "Guidance"
 - **Scan on save**, **scan of the active file, a folder or the workspace**, and **watch mode**
 - **Report**: `Ctrl+Alt+R` (`Cmd+Alt+R` on a Mac) runs `bawbel report` on the active file and shows the result in a panel beside the editor
 - **Suppression**: right-click a finding to ignore its line or to suppress it. Suppressions are saved to `.bawbel-suppress.json`, and you can commit that file to share them with your team
@@ -168,13 +170,13 @@ To remove a suppression: right-click the faded hint and choose **Remove suppress
 
 | Setting | Default | Description |
 |---|---|---|
-| `bawbel.scanOnSave` | `true` | Scan a file when it is saved, with every engine that is installed in the CLI |
+| `bawbel.scanOnSave` | `true` | Scan a file when it is saved, with every engine that is installed in the CLI except the LLM stage |
 | `bawbel.watchMode` | `false` | Start watch mode when the extension starts |
 | `bawbel.watchScope` | `"workspace"` | What watch mode watches: `file` (the active file), `folder` (you pick one) or `workspace` |
 | `bawbel.failOnSeverity` | `"high"` | The lowest severity that is shown as a red squiggle. Lower severities are yellow |
 | `bawbel.scanExtensions` | `[".md", ".yaml", ".yml", ".json", ".txt"]` | The extensions that are scanned on save and by watch mode |
-| `bawbel.bawbelPath` | `""` | The path of the bawbel program. Empty: look for it on the PATH, then in the places that the setting describes |
-| `bawbel.aveApiUrl` | `"https://api.aveproject.org"` | Base URL of the AVE records API. Finding links open `<base>/records/<AVE ID>`. It must be an http or https URL, or the default is used |
+| `bawbel.bawbelPath` | `""` | The path of the bawbel program. Empty: look for it on the PATH, then in the places that the setting describes. Read from your user settings only |
+| `bawbel.aveApiUrl` | `"https://api.aveproject.org"` | Base URL of the AVE records API. Finding links open `<base>/records/<AVE ID>`. It must be an http or https URL, or the default is used. Read from your user settings only |
 | `bawbel.showStatusBar` | `true` | Show the status bar item |
 
 ---

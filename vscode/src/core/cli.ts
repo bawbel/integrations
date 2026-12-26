@@ -4,34 +4,26 @@
  * Responsible for:
  *   - Locating the bawbel binary (PATH, pip install locations, user config)
  *   - Installing bawbel-scanner with pipx or uv (plans come from core/install.ts)
- *   - Running scan processes and collecting their output
  *
- * CONTRIBUTING: All process spawning goes through runCommand().
- * Never use cp.exec() — it buffers everything and blocks on large output.
+ * CONTRIBUTING: Every process is started by runProgram() of core/run.ts, without a shell.
  */
 
-import * as cp   from "child_process";
-import * as path from "path";
+import * as os from "os";
 import * as vscode from "vscode";
 import { EngineCheck, InstallPlan, checkEngines, installPlan } from "./install";
+import { LIMITS, runProgram } from "./run";
 import { OUTPUT_CHANNEL } from "./types";
 
-// ── Types ─────────────────────────────────────────────────────────────────────
-
-export interface CommandResult {
-  code:   number;
-  stdout: string;
-  stderr: string;
-}
-
 // ── Binary Discovery ──────────────────────────────────────────────────────────
+
+const HOME = os.homedir();
 
 const CANDIDATE_PATHS = [
   "bawbel",
   "/usr/local/bin/bawbel",
   "/usr/bin/bawbel",
-  `${process.env.HOME}/.local/bin/bawbel`,
-  `${process.env.HOME}/.local/pipx/bawbel/bin/bawbel`,
+  `${HOME}/.local/bin/bawbel`,
+  `${HOME}/.local/pipx/bawbel/bin/bawbel`,
 ];
 
 /**
@@ -44,16 +36,18 @@ export async function findBawbel(): Promise<string | null> {
   const configured = config.get<string>("bawbelPath", "").trim();
 
   if (configured) {
-    const result = await runCommand(configured, ["--version"]);
+    const result = await runProgram(configured, ["--version"], { timeoutMs: LIMITS.short });
     if (result.code === 0) { return configured; }
     // Configured path is wrong — warn but continue auto-detect
     getLog().appendLine(
-      `[cli] WARNING: bawbel.bawbelPath "${configured}" not found — falling back to auto-detect`
+      `[cli] WARNING: bawbel.bawbelPath "${configured}" did not start; looking for bawbel in the usual places`
     );
   }
 
   for (const candidate of CANDIDATE_PATHS) {
-    const result = await runCommand(candidate, ["--version"]);
+    // On Windows "/usr/..." is a folder of the current drive, which other users may be able to create.
+    if (process.platform === "win32" && candidate.startsWith("/usr/")) { continue; }
+    const result = await runProgram(candidate, ["--version"], { timeoutMs: LIMITS.short });
     if (result.code === 0) { return candidate; }
   }
 
@@ -65,8 +59,8 @@ export async function findBawbel(): Promise<string | null> {
  * the caller then runs nothing. The tools are looked up on the PATH by name only.
  */
 export async function detectInstallPlan(): Promise<InstallPlan | null> {
-  const pipx = (await runCommand("pipx", ["--version"])).code === 0;
-  const uv   = !pipx && (await runCommand("uv", ["--version"])).code === 0;
+  const pipx = (await runProgram("pipx", ["--version"], { timeoutMs: LIMITS.short })).code === 0;
+  const uv   = !pipx && (await runProgram("uv", ["--version"], { timeoutMs: LIMITS.short })).code === 0;
   return installPlan({ pipx, uv });
 }
 
@@ -77,7 +71,7 @@ export async function detectInstallPlan(): Promise<InstallPlan | null> {
  */
 export async function installBawbel(log: vscode.OutputChannel, plan: InstallPlan): Promise<boolean> {
   log.appendLine(`[cli] Running: ${plan.display}`);
-  const result = await runCommand(plan.command, plan.args);
+  const result = await runProgram(plan.command, plan.args, { timeoutMs: LIMITS.install });
 
   if (result.code === 0) {
     log.appendLine(`[cli] ${plan.tool} finished with exit 0`);
@@ -90,44 +84,13 @@ export async function installBawbel(log: vscode.OutputChannel, plan: InstallPlan
 
 /** Run `bawbel version` on the CLI the extension will use, and read the YARA line. */
 export async function readEngineCheck(bawbelPath: string, log: vscode.OutputChannel): Promise<EngineCheck> {
-  const result = await runCommand(bawbelPath, ["version"]);
+  const result = await runProgram(bawbelPath, ["version"], { timeoutMs: LIMITS.short });
   log.appendLine(`[cli] ${bawbelPath} version (exit ${result.code}):\n${lastChars(result.stdout + result.stderr)}`);
   return checkEngines(result.code === 0 ? result.stdout : "");
 }
 
 function lastChars(text: string, max: number = 2000): string {
   return text.length > max ? `...${text.slice(-max)}` : text;
-}
-
-// ── Process Execution ─────────────────────────────────────────────────────────
-
-/**
- * Run a command and collect stdout/stderr.
- * Safe to call frequently — spawns and closes cleanly.
- */
-export function runCommand(
-  cmd:  string,
-  args: string[]
-): Promise<CommandResult> {
-  return new Promise(resolve => {
-    let stdout = "";
-    let stderr = "";
-
-    const proc = cp.spawn(cmd, args, {
-      shell: process.platform === "win32",
-    });
-
-    proc.stdout.on("data", (d: Buffer) => { stdout += d.toString(); });
-    proc.stderr.on("data", (d: Buffer) => { stderr += d.toString(); });
-
-    proc.on("error", err => {
-      resolve({ code: 1, stdout: "", stderr: err.message });
-    });
-
-    proc.on("close", code => {
-      resolve({ code: code ?? 1, stdout, stderr });
-    });
-  });
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -148,7 +111,7 @@ export function setLog(log: vscode.OutputChannel): void {
  * Returns null if bawbel is not found.
  */
 export async function getBawbelVersion(bawbelPath: string): Promise<string | null> {
-  const result = await runCommand(bawbelPath, ["--version"]);
+  const result = await runProgram(bawbelPath, ["--version"], { timeoutMs: LIMITS.short });
   if (result.code !== 0) { return null; }
   return (result.stdout || result.stderr).trim();
 }

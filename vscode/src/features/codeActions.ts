@@ -104,7 +104,7 @@ export class BawbelCodeActionProvider implements vscode.CodeActionProvider {
           const lineEnd      = new vscode.Position(findingLine, lineText.length);
 
           const inlineSuppress       = new vscode.CodeAction(
-            `$(circle-slash) Ignore this line — ${finding.rule_id}`,
+            `Ignore this line: ${finding.rule_id}`,
             vscode.CodeActionKind.QuickFix
           );
           inlineSuppress.edit        = new vscode.WorkspaceEdit();
@@ -127,10 +127,10 @@ export class BawbelCodeActionProvider implements vscode.CodeActionProvider {
         // inline comments are not appropriate.
         const jsonSuppress        = new vscode.CodeAction(
           !hasLine(finding)
-            ? `$(shield) Suppress ${finding.rule_id} in this file (${SUPPRESS_FILE})`
+            ? `Suppress ${finding.rule_id} in this file (${SUPPRESS_FILE})`
             : supportsInline
-              ? `$(shield) Suppress in ${SUPPRESS_FILE} (line-based)`
-              : `$(circle-slash) Suppress false positive: ${finding.rule_id}`,
+              ? `Suppress in ${SUPPRESS_FILE} (line-based)`
+              : `Suppress false positive: ${finding.rule_id}`,
           vscode.CodeActionKind.QuickFix
         );
         jsonSuppress.command      = {
@@ -145,7 +145,7 @@ export class BawbelCodeActionProvider implements vscode.CodeActionProvider {
       } else {
         // ── Remove JSON suppression ───────────────────────────────────────
         const unsuppress       = new vscode.CodeAction(
-          `$(circle-slash) Remove suppression — ${finding.rule_id}`,
+          `Remove suppression: ${finding.rule_id}`,
           vscode.CodeActionKind.QuickFix
         );
         unsuppress.command     = {
@@ -162,7 +162,7 @@ export class BawbelCodeActionProvider implements vscode.CodeActionProvider {
       const link  = aveRecordLink(aveId);
       if (aveId !== null && link !== null) {
         const details       = new vscode.CodeAction(
-          `$(link-external) View the ${aveId} record`,
+          `View the ${aveId} record`,
           vscode.CodeActionKind.Empty
         );
         details.command     = {

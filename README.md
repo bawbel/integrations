@@ -129,7 +129,7 @@ ext install bawbel.bawbel-scanner
 - Team suppressions: commit `.bawbel-suppress.json` to share them with your team
 - Status bar: the result for the file in the active editor: `Bawbel: no findings`, `Bawbel: N finding(s)`, `Bawbel: REVIEW`, `Bawbel: BLOCK`, `Bawbel: scan error`, `Bawbel: not scanned`, `Bawbel: nothing to scan` and `Bawbel: watching`. Hover for the reason
 
-It shows what the scanner finds in the text of a file. `no findings` does not mean there is no risk, scripts next to a skill may not be read, and the extension blocks nothing. If the CLI has the `llm` extra and a provider key is set, the scanner's LLM stage sends the text of the file to that provider on every scan; `BAWBEL_LLM_ENABLED=false` stops it. [`vscode/README.md`](vscode/README.md) says what each state means and lists the limits.
+It shows what the scanner finds in the text of a file. `no findings` does not mean there is no risk, scripts next to a skill may not be read, and the extension blocks nothing. If the CLI has the `llm` extra and a provider key is set, the scanner's LLM stage sends the text of the file to that provider for a scan or report that you start; it is off for a scan on save and for watch mode, and `BAWBEL_LLM_ENABLED=false` stops it everywhere. [`vscode/README.md`](vscode/README.md) says what each state means and lists the limits.
 
 **Build from source:**
 
