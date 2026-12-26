@@ -6,7 +6,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { aveIdOf, findingId } from "../src/core/findingId";
+import { aveIdOf, findingId, hasLine, placeOf, refOf } from "../src/core/findingId";
 import { parseCliOutput } from "../src/core/parser";
 import { fixture } from "./fixtures";
 
@@ -52,4 +52,39 @@ test("the findings of the real output with AVE records are shown by their AVE id
   const withId = results[0].findings.filter(f => typeof f.ave_id === "string" && f.ave_id.startsWith("AVE-"));
   assert.ok(withId.length > 0);
   for (const f of withId) { assert.equal(findingId(f), f.ave_id); }
+});
+
+// ── A finding with no line ───────────────────────────────────────────────────
+
+test("a finding with a line is at that line", () => {
+  const finding = { rule_id: "bawbel-shell-pipe", line: 12 };
+  assert.equal(hasLine(finding), true);
+  assert.equal(placeOf(finding), "line 12");
+  assert.equal(refOf(finding), "bawbel-shell-pipe:12");
+});
+
+test("a finding with line null, or no line, is in the whole file, and no text says null", () => {
+  for (const line of [null, undefined]) {
+    const finding = { rule_id: "AVE_ShadowPermission_Override", line };
+    assert.equal(hasLine(finding), false, String(line));
+    assert.equal(placeOf(finding), "this file", String(line));
+    assert.equal(refOf(finding), "AVE_ShadowPermission_Override", String(line));
+    assert.doesNotMatch(`${placeOf(finding)} ${refOf(finding)}`, /null|undefined/);
+  }
+});
+
+test("a line of 0 is a line, and not a missing one", () => {
+  assert.equal(hasLine({ line: 0 }), true);
+});
+
+test("the YARA finding of the real output has no line, and the findings of the pattern engine have one", () => {
+  const { results } = parseCliOutput(fixture("scanner-1.5.0", "yara-line-null"), "fallback.md");
+  const yara = results[0].findings.filter(f => f.engine === "yara");
+  const pattern = results[0].findings.filter(f => f.engine === "pattern");
+  assert.equal(yara.length, 1);
+  assert.equal(yara[0].line, null, "the saved output no longer has a null line");
+  assert.equal(hasLine(yara[0]), false);
+  assert.equal(placeOf(yara[0]), "this file");
+  assert.ok(pattern.length >= 1);
+  for (const f of pattern) { assert.equal(hasLine(f), true); assert.match(placeOf(f), /^line \d+$/); }
 });

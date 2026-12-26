@@ -6,8 +6,10 @@
 //     involved. Anything the fake does not define is an inert object.
 //   - the `bawbel` program: a real executable (a Node script) in a temporary folder that is the only
 //     thing on the PATH. It logs every call, answers `scan` with real scanner 1.5.0 output saved in
-//     fixtures (allow.stdout, block-toxic-flow.stdout when the file says "evil", ave-id-null.stdout when it
-//     says "action-required"), says `No scannable files found.` for a folder with no .md file, answers
+//     fixtures: ignore-comment.stdout when a line ends with a comment the scanner reads (<!-- bawbel-ignore ... -->
+//     or # bawbel-ignore: ...), the fixture that the text `[fixture: name]` names, plain-text-ignore.stdout when a
+//     line has the plain text bawbel-ignore, block-toxic-flow.stdout when the file says "evil", ave-id-null.stdout
+//     when it says "action-required", else allow.stdout. It says `No scannable files found.` for a folder with no .md file, answers
 //     `bawbel version` the same way, and answers `--watch` as a scanner without the watch extra does.
 //
 // Every host loads its own copy of the extension, so no state is shared between tests. It does not
@@ -60,7 +62,15 @@ function standInBawbel(): void {
   const target = args[1];
   const one = (file: string): unknown => {
     const body = fs.readFileSync(file, "utf8");   // read when the scan starts, as the scanner does
-    const base = JSON.parse(saved(/evil/.test(body) ? "block-toxic-flow" : /action-required/.test(body) ? "ave-id-null" : "allow"))[0];
+    const marker = /\[fixture: ([a-z0-9-]+)\]/.exec(body);
+    const name =
+      /<!--\s*bawbel-ignore\b[^>]*-->|#\s*bawbel-ignore:/.test(body) ? "ignore-comment"   // a comment the scanner reads
+      : marker ? marker[1]
+      : /bawbel-ignore/.test(body) ? "plain-text-ignore"
+      : /evil/.test(body) ? "block-toxic-flow"
+      : /action-required/.test(body) ? "ave-id-null"
+      : "allow";
+    const base = JSON.parse(saved(name))[0];
     return { ...base, file_path: file };
   };
   const walk = (dir: string): string[] =>
@@ -92,6 +102,12 @@ function writeProgram(dir: string, name: string, fn: () => void): void {
 
 export interface Message { level: "info" | "warning" | "error"; text: string; buttons: string[]; }
 
+export interface CodeActionSeen {
+  title:    string;
+  command?: { command: string; arguments?: unknown[] };
+  edit?:    { inserts: Array<[unknown, { line: number; character: number }, string]> };
+}
+
 export interface FakeWatcher {
   base:      string;
   pattern:   string;
@@ -112,6 +128,8 @@ export interface HostOptions {
   ask?:          (text: string, buttons: string[]) => Promise<string | undefined> | string | undefined;
   /** The folder the person picks in a folder dialog. */
   pickFolder?:   string;
+  /** What the person types in an input box. Default "false positive". */
+  reason?:       string;
   /** Do not wait for activate() to finish (a start-up question that is left open). */
   noWaitForActivation?: boolean;
 }
@@ -126,6 +144,8 @@ export class Host {
   readonly log:      string[]  = [];
   readonly watchers: FakeWatcher[] = [];
   readonly commands: Record<string, (...args: Any[]) => Any> = {};
+  readonly prompts:  string[] = [];            // the prompts of the input boxes the extension showed
+  private readonly documents: Array<{ uri: Any; fileName: string; isDirty: boolean }> = [];
   codeActionProvider: Any = null;
   activation: Promise<void> = Promise.resolve();
 
@@ -172,8 +192,25 @@ export class Host {
 
   infoMessages(): string[] { return this.messages.filter(m => m.level === "info").map(m => m.text); }
 
+  /** A document that is open in the editor. `dirty` means it has changes that are not saved. */
+  openDocument(file: string, dirty: boolean): void {
+    this.closeDocument(file);
+    this.documents.push({ uri: fileUri(file), fileName: file, isDirty: dirty });
+  }
+
+  closeDocument(file: string): void {
+    const at = this.documents.findIndex(d => d.fileName === file);
+    if (at >= 0) { this.documents.splice(at, 1); }
+  }
+
+  /** The entries of .bawbel-suppress.json in the workspace, or null when there is no such file. */
+  suppressions(): Array<Record<string, unknown>> | null {
+    const file = path.join(this.ws, ".bawbel-suppress.json");
+    return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : null;
+  }
+
   /** The quick fixes the extension offers for the diagnostics of a file, as the editor asks for them. */
-  codeActionsFor(file: string): Array<{ title: string; command?: { command: string } }> {
+  codeActionsFor(file: string): CodeActionSeen[] {
     assert.ok(this.codeActionProvider, "the extension registered no code action provider");
     const lines = fs.readFileSync(file, "utf8").split("\n");
     const document = { uri: fileUri(file), lineAt: (n: number) => ({ text: lines[n] ?? "" }) };
@@ -270,6 +307,10 @@ export class Host {
       showInformationMessage: say("info"),
       showWarningMessage: say("warning"),
       showErrorMessage: say("error"),
+      showInputBox: (options: { prompt?: string }) => {
+        host.prompts.push(String(options?.prompt));
+        return Promise.resolve(host.options.reason ?? "false positive");
+      },
       showOpenDialog: () => Promise.resolve(host.options.pickFolder ? [fileUri(host.options.pickFolder)] : undefined),
     };
   }
@@ -303,6 +344,7 @@ export class Host {
         getConfiguration: () => ({ get: (key: string, fallback: unknown) => key in (host.options.config ?? {}) ? (host.options.config as Any)[key] : fallback }),
         onDidSaveTextDocument: (fn: (doc: Any) => Any) => { host.saveHandlers.push(fn); return { dispose() {} }; },
         workspaceFolders: [{ uri: fileUri(host.ws), name: "ws", index: 0 }],
+        get textDocuments() { return host.documents; },
         createFileSystemWatcher: (pattern: RelativePattern) => {
           const handlers = { create: [] as Array<(u: Any) => void>, change: [] as Array<(u: Any) => void>, delete: [] as Array<(u: Any) => void> };
           const watcher: FakeWatcher & Any = {

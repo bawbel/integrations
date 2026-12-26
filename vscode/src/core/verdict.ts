@@ -325,7 +325,7 @@ export class ResultStore {
    * the result is replaced by "not scanned", which the bar shows also while watch mode is on. A later
    * scan of the file replaces this, as it replaces any entry.
    */
-  invalidate(filePath: string): void {
+  invalidate(filePath: string, _detail?: string[]): void {   // before the change: the reason is always the burst
     this.entries.set(key(filePath), {
       kind: "failure",
       verdict: {

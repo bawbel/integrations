@@ -584,3 +584,21 @@ test("an empty folder is less serious than a result: the worst result of the ses
   store.record("/work/bad.md", [bad], outcome("/work/bad.md", {}));
   assert.equal(store.statusFor(undefined, noCount, live).state, "block");
 });
+
+// ── A file that is not scanned because it has unsaved changes ────────────────
+
+test("invalidate with a reason shows that reason in the tooltip, and not the one for a burst", () => {
+  const store = new ResultStore();
+  store.invalidate("/work/a.md", ["This file has unsaved changes and was not scanned.", "Save it to scan it."]);
+  const status = store.statusFor("/work/a.md", noCount, watchingLive);
+  assert.equal(status.state, "notscanned");
+  const text = joined(status.detail);
+  assert.match(text, /unsaved changes/);
+  assert.doesNotMatch(text, /many files changed at once/);
+});
+
+test("invalidate with no reason keeps the text for a burst", () => {
+  const store = new ResultStore();
+  store.invalidate("/work/a.md");
+  assert.match(joined(store.statusFor("/work/a.md", noCount, watchingLive).detail), /many files changed at once/);
+});

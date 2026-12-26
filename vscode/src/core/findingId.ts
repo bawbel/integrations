@@ -23,3 +23,18 @@ export function aveIdOf(finding: FindingIds): string | null {
 export function findingId(finding: FindingIds): string {
   return aveIdOf(finding) ?? finding.rule_id;
 }
+
+/** Whether the scanner gave the finding a line. The YARA engine reports some findings with `line` null. */
+export function hasLine(finding: { line?: number | null }): boolean {
+  return true;   // before the change: every finding is taken to have a line
+}
+
+/** Where a finding is, for a person: "line 12", or "this file" when it has no line. */
+export function placeOf(finding: { line?: number | null }): string {
+  return `line ${finding.line}`;
+}
+
+/** The rule and the line, as "rule:12", or the rule alone when the finding has no line. */
+export function refOf(finding: { rule_id: string; line?: number | null }): string {
+  return `${finding.rule_id}:${finding.line}`;
+}
