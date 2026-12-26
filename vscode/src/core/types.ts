@@ -82,7 +82,7 @@ export type ScanScope = "file" | "folder" | "workspace";
 
 export type ScanMode  = "auto"   // on-save: pattern+yara, current file only
                       | "full"   // on-demand: all engines, scoped target
-                      | "watch"; // background: pattern+yara, scoped target
+                      | "watch"; // background: a file the editor reported as changed
 
 export interface ScanRequest {
   scope:    ScanScope;

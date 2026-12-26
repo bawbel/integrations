@@ -20,7 +20,7 @@
  * A new state is added to VerdictState in core/types.ts, then to RANK and viewOf() here.
  */
 
-import * as path from "path";
+import { isSameOrBelow, normalize } from "./paths";
 import {
   BawbelFileResult,
   StatusState,
@@ -274,8 +274,7 @@ const NAMES: Record<VerdictState, string> = {
 };
 
 function key(filePath: string): string {
-  const resolved = path.resolve(filePath);
-  return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+  return normalize(filePath);
 }
 
 type Entry =
@@ -306,6 +305,34 @@ export class ResultStore {
   recordResults(results: BawbelFileResult[]): void {
     for (const r of results) {
       this.entries.set(key(r.file_path), { kind: "result", result: r });
+    }
+  }
+
+  /**
+   * A file changed and watch mode is not going to scan it. Its old result no longer describes it, so
+   * the result is replaced by "not scanned", which the bar shows also while watch mode is on. A later
+   * scan of the file replaces this, as it replaces any entry.
+   */
+  invalidate(filePath: string): void {
+    this.entries.set(key(filePath), {
+      kind: "failure",
+      verdict: {
+        state: "notscanned", findings: 0,
+        detail: [
+          "This file changed and is not scanned: many files changed at once, more than watch mode scans.",
+          "Save it, or scan the watched folder, to scan it.",
+        ],
+      },
+    });
+  }
+
+  /**
+   * Forget what is stored for a path and for everything below it: a deleted file, or a deleted
+   * folder. A folder with a similar name is not below it.
+   */
+  forget(filePath: string): void {
+    for (const stored of [...this.entries.keys()]) {
+      if (isSameOrBelow(stored, filePath)) { this.entries.delete(stored); }
     }
   }
 

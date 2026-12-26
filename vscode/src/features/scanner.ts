@@ -1,19 +1,19 @@
 /**
- * features/scanner.ts — scan orchestrator
+ * features/scanner.ts: scan runner
  *
- * Handles all scan invocations: auto (on-save), full (on-demand), watch (background).
- * Emits results via callbacks — does not touch diagnostics or UI directly.
+ * Runs one scan: `bawbel scan <target> --format json`, and reads the output. Which scans run, and
+ * when, is decided by the queue in core/scanQueue.ts: a scan on save, a command and watch mode all
+ * go through it, and each is the same single scan.
  *
- * CONTRIBUTING: This module ONLY runs scans and returns results.
+ * CONTRIBUTING: This module ONLY runs a scan and returns what it said.
  * It does NOT update diagnostics, status bar, or UI. Those live in ui/.
- * Keep this module pure: input = ScanRequest, output = BawbelFileResult[].
+ * Keep this module pure: input = ScanRequest, output = BawbelFileResult[] and what the CLI did.
  */
 
-import * as cp from "child_process";
 import * as vscode from "vscode";
-import { runCommand, spawnWatch } from "../core/cli";
+import { runCommand } from "../core/cli";
 import { parseCliOutput } from "../core/parser";
-import { BawbelFileResult, ScanRequest, ScanMode, ScanScope } from "../core/types";
+import { BawbelFileResult, ScanRequest } from "../core/types";
 import { ScanOutcome, summaryLine } from "../core/verdict";
 
 // ── Engine sets per mode ──────────────────────────────────────────────────────
@@ -24,136 +24,53 @@ import { ScanOutcome, summaryLine } from "../core/verdict";
 
 // ── Scanner ───────────────────────────────────────────────────────────────────
 
+/** What one scan returned: the results, which can be empty, and what the CLI did. */
+export interface ScanDone {
+  results: BawbelFileResult[];
+  outcome: ScanOutcome;
+}
+
 export class Scanner {
   private log:        vscode.OutputChannel;
   private bawbelPath: string;
-  private _isScanning = false;
-  private watchProc:  cp.ChildProcess | null = null;
-  private watchBuffer = "";
 
   constructor(bawbelPath: string, log: vscode.OutputChannel) {
     this.bawbelPath = bawbelPath;
     this.log        = log;
   }
 
-  get isScanning(): boolean  { return this._isScanning; }
-  get isWatching(): boolean  { return this.watchProc !== null; }
-
-  // ── One-shot scan ───────────────────────────────────────────────────────────
-
   /**
-   * Run a single scan and return results.
-   * Safe to call from any context — guards against concurrent scans.
-   *
-   * @param request - What to scan and how
-   * @param onResults - Called with results and with what the CLI did, when the scan completes.
-   *                    The results can be empty: the outcome says why.
+   * Run a single scan. It never throws: a scan that fails has no results, and the outcome says why.
+   * Nothing here stops a second scan from running at the same time; the queue runs one at a time.
    */
-  async scan(
-    request:   ScanRequest,
-    onResults: (results: BawbelFileResult[], outcome: ScanOutcome) => void
-  ): Promise<void> {
-    if (this._isScanning) {
-      this.log.appendLine("[scanner] Scan already in progress — skipping");
-      return;
+  async scan(request: ScanRequest): Promise<ScanDone> {
+    const args = this.buildArgs(request);
+    this.log.appendLine(`\n$ ${this.bawbelPath} ${args.join(" ")}`);
+
+    const res = await runCommand(this.bawbelPath, args);
+
+    this.log.appendLine(`[scanner] exit: ${res.code}`);
+    if (res.stderr.trim()) {
+      this.log.appendLine(`[scanner] stderr: ${res.stderr.trim()}`);
     }
 
-    this._isScanning = true;
+    const { results, error } = parseCliOutput(res.stdout, request.target);
 
-    try {
-      const args = this.buildArgs(request);
-      this.log.appendLine(`\n$ ${this.bawbelPath} ${args.join(" ")}`);
+    if (error) {
+      this.log.appendLine(`[scanner] parse error: ${error}`);
+    }
 
-      const res = await runCommand(this.bawbelPath, args);
-
-      this.log.appendLine(`[scanner] exit: ${res.code}`);
-      if (res.stderr.trim()) {
-        this.log.appendLine(`[scanner] stderr: ${res.stderr.trim()}`);
-      }
-
-      const { results, error } = parseCliOutput(res.stdout, request.target);
-
-      if (error) {
-        this.log.appendLine(`[scanner] parse error: ${error}`);
-      }
-
-      this.logSummary(results);
-      onResults(results, {
+    this.logSummary(results);
+    return {
+      results,
+      outcome: {
         target:          request.target,
         exitCode:        res.code,
         parseError:      error,
         firstOutputLine: firstLine(res.stdout),
         firstStderrLine: firstLine(res.stderr),
-      });
-
-    } finally {
-      this._isScanning = false;
-    }
-  }
-
-  // ── Watch mode ──────────────────────────────────────────────────────────────
-
-  /**
-   * Start a background watch process.
-   * The process re-scans on every file change and streams results.
-   *
-   * @param scope    - What to watch: file, folder, workspace
-   * @param target   - Absolute path to watch
-   * @param onResults - Called each time the watcher detects a change
-   * @param onStatus  - Called with "started" | "stopped" | "error"
-   */
-  startWatch(
-    scope:     ScanScope,
-    target:    string,
-    onResults: (results: BawbelFileResult[]) => void,
-    onStatus:  (status: "started" | "stopped" | "error") => void
-  ): void {
-    if (this.watchProc) {
-      this.log.appendLine("[scanner] Watch already running");
-      return;
-    }
-
-    const request: ScanRequest = {
-      scope,
-      target,
-      mode:    "watch",
-      // engines: ENGINES_FAST,
+      },
     };
-
-    const args = this.buildArgs(request);
-    this.log.appendLine(`\n▶ Watch: ${this.bawbelPath} ${args.join(" ")}`);
-    this.watchBuffer = "";
-
-    this.watchProc = spawnWatch(
-      this.bawbelPath,
-      args,
-      // onData — process streaming JSON lines
-      (chunk) => {
-        this.watchBuffer += chunk;
-        this.processWatchBuffer(onResults);
-      },
-      // onError
-      (chunk) => {
-        if (chunk.trim()) {
-          this.log.appendLine(`[watch] ${chunk.trim()}`);
-        }
-      },
-      // onExit
-      (code) => {
-        this.log.appendLine(`[watch] Process exited (code ${code})`);
-        this.watchProc = null;
-        onStatus(code === 0 || code === null ? "stopped" : "error");
-      }
-    );
-
-    onStatus("started");
-  }
-
-  stopWatch(): void {
-    if (!this.watchProc) { return; }
-    this.log.appendLine("[scanner] ■ Stopping watch");
-    this.watchProc.kill("SIGTERM");
-    this.watchProc = null;
   }
 
   // ── Argument builder ────────────────────────────────────────────────────────
@@ -166,11 +83,6 @@ export class Scanner {
       args.push("--recursive");
     }
 
-    // Watch flag
-    if (request.mode === "watch") {
-      args.push("--watch");
-    }
-
     // Engine restriction for fast modes
     // const engines = request.engines
     //   ?? (request.mode === "auto" ? ENGINES_FAST : ENGINES_FULL);
@@ -180,46 +92,6 @@ export class Scanner {
     // }
 
     return args;
-  }
-
-  // ── Watch buffer processor ──────────────────────────────────────────────────
-  // bawbel --watch emits newline-delimited JSON objects, one per file change.
-
-  private processWatchBuffer(
-    onResults: (results: BawbelFileResult[]) => void
-  ): void {
-    const lines = this.watchBuffer.split("\n");
-    this.watchBuffer = lines.pop() ?? ""; // keep partial last line
-
-    for (const line of lines) {
-      const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith("#")) {
-        continue;
-      }
-
-      const jsonStart = trimmed.indexOf("[");
-      const objStart  = trimmed.indexOf("{");
-      const start     =
-        jsonStart >= 0 && (objStart < 0 || jsonStart <= objStart)
-          ? jsonStart
-          : objStart;
-
-      if (start < 0) {
-        this.log.appendLine(`[watch] ${trimmed}`);
-        continue;
-      }
-
-      const { results, error } = parseCliOutput(trimmed.slice(start), "");
-      if (error) {
-        this.log.appendLine(`[watch] ${trimmed}`);
-        continue;
-      }
-
-      if (results.length > 0) {
-        this.logSummary(results);
-        onResults(results);
-      }
-    }
   }
 
   // ── Logging ─────────────────────────────────────────────────────────────────
@@ -244,6 +116,13 @@ function firstLine(text: string): string {
  */
 export function autoScanRequest(filePath: string): ScanRequest {
   return { scope: "file", target: filePath, mode: "auto" };
+}
+
+/**
+ * Build a ScanRequest for a file that watch mode saw change. It is the same scan as a save.
+ */
+export function watchScanRequest(filePath: string): ScanRequest {
+  return { scope: "file", target: filePath, mode: "watch" };
 }
 
 /**

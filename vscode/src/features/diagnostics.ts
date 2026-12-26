@@ -19,6 +19,7 @@ import {
   SUPPRESS_FILE,
 } from "../core/types";
 import { aveRecordLink } from "../core/links";
+import { isSameOrBelow } from "../core/paths";
 import { getRemediation, hasSpecificRemediation } from "../core/remediation";
 import { isSuppressed, loadSuppressions } from "../core/suppressions";
 
@@ -157,6 +158,20 @@ export class DiagnosticsManager {
    */
   clearFile(filePath: string): void {
     this.collection.set(vscode.Uri.file(filePath), []);
+  }
+
+  /**
+   * Remove the squiggles and the cached findings of a deleted file, or of every file below a deleted
+   * folder.
+   */
+  forget(filePath: string): void {
+    this.collection.delete(vscode.Uri.file(filePath));
+    for (const [uri, entry] of [...rawCache]) {
+      if (isSameOrBelow(entry.filePath, filePath)) {
+        this.collection.delete(vscode.Uri.file(entry.filePath));
+        rawCache.delete(uri);
+      }
+    }
   }
 
   /**

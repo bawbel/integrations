@@ -4,9 +4,9 @@
  * Responsible for:
  *   - Locating the bawbel binary (PATH, pip install locations, user config)
  *   - Installing bawbel-scanner with pipx or uv (plans come from core/install.ts)
- *   - Spawning scan processes and streaming output
+ *   - Running scan processes and collecting their output
  *
- * CONTRIBUTING: All process spawning goes through runCommand() or spawnWatch().
+ * CONTRIBUTING: All process spawning goes through runCommand().
  * Never use cp.exec() — it buffers everything and blocks on large output.
  */
 
@@ -128,35 +128,6 @@ export function runCommand(
       resolve({ code: code ?? 1, stdout, stderr });
     });
   });
-}
-
-/**
- * Spawn a long-running watch process.
- * Returns the ChildProcess — caller is responsible for killing it.
- *
- * @param bawbelPath - Absolute path to bawbel binary
- * @param args       - Scan arguments (path, --watch, etc.)
- * @param onData     - Called with each chunk of stdout
- * @param onError    - Called with each chunk of stderr
- * @param onExit     - Called when the process exits
- */
-export function spawnWatch(
-  bawbelPath: string,
-  args:       string[],
-  onData:     (chunk: string) => void,
-  onError:    (chunk: string) => void,
-  onExit:     (code: number | null) => void
-): cp.ChildProcess {
-  const proc = cp.spawn(bawbelPath, args, {
-    shell: process.platform === "win32",
-  });
-
-  proc.stdout?.on("data", (d: Buffer) => onData(d.toString()));
-  proc.stderr?.on("data", (d: Buffer) => onError(d.toString()));
-  proc.on("error", err  => onError(err.message));
-  proc.on("close", code => onExit(code));
-
-  return proc;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────

@@ -413,3 +413,115 @@ test("1.4.0 prints a recommendation, so its tooltip does not say that it printed
   const text = joined(verdictOf(result("scanner-1.4.0", "allow"), 0).detail);
   assert.doesNotMatch(text, /did not print a recommendation/);
 });
+
+// ── A deleted file or folder ─────────────────────────────────────────────────
+
+test("a deleted file is not scanned any more: forgetting it removes its result", () => {
+  const store = new ResultStore();
+  const a = { ...result("scanner-1.5.0", "allow"), file_path: "/work/a.md" };
+  store.record("/work/a.md", [a], outcome("/work/a.md", {}));
+  assert.equal(store.statusFor("/work/a.md", noCount, live).state, "nofindings");
+
+  store.forget("/work/a.md");
+
+  assert.equal(store.statusFor("/work/a.md", noCount, live).state, "notscanned");
+  assert.equal(store.verdictForFile("/work/a.md", 0), null);
+});
+
+test("forgetting a path also removes a failed scan of it", () => {
+  const store = new ResultStore();
+  store.record("/work/a.md", [], outcome("/work/a.md", { exitCode: 2 }));
+  assert.equal(store.verdictForFile("/work/a.md", 0)?.state, "error");
+
+  store.forget("/work/a.md");
+
+  assert.equal(store.verdictForFile("/work/a.md", 0), null);
+});
+
+test("forgetting a folder removes what is below it, and not a folder with a similar name", () => {
+  const store = new ResultStore();
+  const base = result("scanner-1.5.0", "allow");
+  for (const file of ["/work/docs/a.md", "/work/docs/deep/b.md", "/work/docs2/c.md", "/work/docs.md"]) {
+    store.recordResults([{ ...base, file_path: file }]);
+  }
+
+  store.forget("/work/docs");
+
+  assert.equal(store.verdictForFile("/work/docs/a.md", 0), null);
+  assert.equal(store.verdictForFile("/work/docs/deep/b.md", 0), null);
+  assert.equal(store.verdictForFile("/work/docs2/c.md", 0)?.state, "nofindings");
+  assert.equal(store.verdictForFile("/work/docs.md", 0)?.state, "nofindings");
+});
+
+test("a forgotten file is no longer the worst result of the session", () => {
+  const store = new ResultStore();
+  const block = { ...result("scanner-1.5.0", "block-toxic-flow"), file_path: "/work/bad.md" };
+  store.record("/work/bad.md", [block], outcome("/work/bad.md", {}));
+  assert.equal(store.statusFor(undefined, noCount, live).state, "block");
+
+  store.forget("/work/bad.md");
+
+  assert.equal(store.statusFor(undefined, noCount, live).state, "notscanned");
+});
+
+// ── A changed file that watch mode did not scan ──────────────────────────────
+
+const watchingLive = { watching: true, cliFound: true };
+
+test("a changed file with an old no-findings result shows not scanned, also while watching", () => {
+  const store = new ResultStore();
+  const a = { ...result("scanner-1.5.0", "allow"), file_path: "/work/a.md" };
+  store.record("/work/a.md", [a], outcome("/work/a.md", {}));
+  assert.equal(store.statusFor("/work/a.md", noCount, watchingLive).state, "nofindings");
+
+  store.invalidate("/work/a.md");
+
+  assert.equal(store.statusFor("/work/a.md", noCount, watchingLive).state, "notscanned");
+  assert.equal(store.statusFor("/work/a.md", noCount, live).state, "notscanned");
+  assert.equal(store.verdictForFile("/work/a.md", 0)?.state, "notscanned");
+});
+
+test("the tooltip of a changed file says that it changed and was not scanned", () => {
+  const store = new ResultStore();
+  store.invalidate("/work/a.md");
+  const text = joined(store.statusFor("/work/a.md", noCount, watchingLive).detail);
+  assert.match(text, /changed/);
+  assert.match(text, /not scanned/i);
+  assert.doesNotMatch(text, /no findings/i);
+});
+
+test("a changed file that never had a result is not scanned, where an untouched one is watching", () => {
+  const store = new ResultStore();
+  store.invalidate("/work/changed.md");
+  assert.equal(store.statusFor("/work/changed.md", noCount, watchingLive).state, "notscanned");
+  assert.equal(store.statusFor("/work/untouched.md", noCount, watchingLive).state, "watching");
+});
+
+test("a good scan after a changed file was invalidated shows the new result", () => {
+  const store = new ResultStore();
+  store.invalidate("/work/a.md");
+  const a = { ...result("scanner-1.5.0", "block-toxic-flow"), file_path: "/work/a.md" };
+  store.record("/work/a.md", [a], outcome("/work/a.md", {}));
+  assert.equal(store.statusFor("/work/a.md", noCount, watchingLive).state, "block");
+});
+
+test("invalidating a file replaces a failed scan of it and leaves other files alone", () => {
+  const store = new ResultStore();
+  const b = { ...result("scanner-1.5.0", "allow"), file_path: "/work/b.md" };
+  store.record("/work/b.md", [b], outcome("/work/b.md", {}));
+  store.record("/work/a.md", [], outcome("/work/a.md", { exitCode: 2 }));
+  assert.equal(store.verdictForFile("/work/a.md", 0)?.state, "error");
+
+  store.invalidate("/work/a.md");
+
+  assert.equal(store.verdictForFile("/work/a.md", 0)?.state, "notscanned");
+  assert.equal(store.verdictForFile("/work/b.md", 0)?.state, "nofindings");
+});
+
+test("a changed file that was not scanned is counted as not scanned in the session line", () => {
+  const store = new ResultStore();
+  const b = { ...result("scanner-1.5.0", "allow"), file_path: "/work/b.md" };
+  store.record("/work/b.md", [b], outcome("/work/b.md", {}));
+  store.invalidate("/work/a.md");
+  assert.match(joined(store.statusFor("/work/b.md", noCount, watchingLive).detail), /1 not scanned/);
+});
