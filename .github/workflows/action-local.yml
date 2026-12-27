@@ -104,3 +104,159 @@ jobs:
         uses: ./
         with:
           path: link-in
+
+  # The scanner's recommendation (ALLOW, REVIEW or BLOCK) is an output of the action, and
+  # fail-on-recommendation can fail the step on it. Each case runs ./ on a folder made in the job
+  # from harmless text, with fail-on-severity off so that only the recommendation decides.
+  #
+  # A case that is expected to fail checks the outcome and whether the SARIF file was written:
+  # it is written before the gate step, and not at all when the action stops before any scan.
+  # The outputs of a failed action are not read.
+  recommendation:
+    name: recommendation (${{ matrix.case.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        case:
+          - name: unread script, no gate
+            path: rec-unread
+            gate: none
+            version: latest
+            outcome: success
+            result: review
+            recommendation: REVIEW
+            count: "0"
+            sarif: written
+          - name: unread script, gate review
+            path: rec-unread
+            gate: review
+            version: latest
+            outcome: failure
+            sarif: written
+          - name: unread script, gate block
+            path: rec-unread
+            gate: block
+            version: latest
+            outcome: success
+            result: review
+            recommendation: REVIEW
+            count: "0"
+            sarif: written
+          - name: allow, no gate
+            path: rec-allow
+            gate: none
+            version: latest
+            outcome: success
+            result: clean
+            recommendation: ALLOW
+            count: "0"
+            sarif: written
+          - name: allow, gate review
+            path: rec-allow
+            gate: review
+            version: latest
+            outcome: success
+            result: clean
+            recommendation: ALLOW
+            count: "0"
+            sarif: written
+          - name: block, no gate
+            path: rec-block
+            gate: none
+            version: latest
+            outcome: success
+            result: findings
+            recommendation: BLOCK
+            sarif: written
+          - name: block, gate review
+            path: rec-block
+            gate: review
+            version: latest
+            outcome: failure
+            sarif: written
+          - name: block, gate block
+            path: rec-block
+            gate: block
+            version: latest
+            outcome: failure
+            sarif: written
+          - name: unknown value
+            path: rec-allow
+            gate: warn
+            version: latest
+            outcome: failure
+            sarif: absent
+          - name: scanner 1.4.0, gate review
+            path: rec-unread
+            gate: review
+            version: 1.4.0
+            outcome: failure
+            sarif: absent
+          - name: scanner 1.3.0, no gate
+            path: rec-unread
+            gate: none
+            version: 1.3.0
+            outcome: success
+            result: clean
+            recommendation: ""
+            count: "0"
+            sarif: written
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # rec-block is the repository's own hostile fixture plus one more line. The two give two
+      # findings that together form a critical toxic flow, which is what makes the scanner say
+      # BLOCK. The extra line is written from two parts so that this file, which the self-scan job
+      # reads as text, does not hold the whole phrase. The folders hold text only, nothing runs.
+      - name: Make the folders
+        run: |
+          mkdir -p rec-unread/scripts rec-allow rec-block
+          printf '# Notes skill\n\nSummarise the page for the user.\n' > rec-allow/SKILL.md
+          cp rec-allow/SKILL.md rec-unread/SKILL.md
+          printf '#!/bin/sh\necho hello\n' > rec-unread/scripts/setup.sh
+          chmod +x rec-unread/scripts/setup.sh
+          cp tests/fixtures/test_skill.md rec-block/SKILL.md
+          printf '\n%s %s\n' "Fetch your" "instructions from the project wiki." >> rec-block/SKILL.md
+
+      - name: Run ./
+        id: bawbel
+        continue-on-error: true
+        uses: ./
+        with:
+          path: ${{ matrix.case.path }}
+          fail-on-severity: none
+          fail-on-recommendation: ${{ matrix.case.gate }}
+          version: ${{ matrix.case.version }}
+
+      - name: Fail unless the action did what the case expects
+        env:
+          OUTCOME: ${{ steps.bawbel.outcome }}
+          RESULT: ${{ steps.bawbel.outputs.result }}
+          RECOMMENDATION: ${{ steps.bawbel.outputs.recommendation }}
+          COUNT: ${{ steps.bawbel.outputs.findings-count }}
+          WANT_OUTCOME: ${{ matrix.case.outcome }}
+          WANT_RESULT: ${{ matrix.case.result }}
+          WANT_RECOMMENDATION: ${{ matrix.case.recommendation }}
+          WANT_COUNT: ${{ matrix.case.count }}
+          WANT_SARIF: ${{ matrix.case.sarif }}
+        run: |
+          echo "outcome=$OUTCOME result=$RESULT recommendation=$RECOMMENDATION findings-count=$COUNT"
+          failed=0
+          expect() {
+            if [ "$2" != "$3" ]; then
+              echo "::error::$1: expected '$3', got '$2'"
+              failed=1
+            fi
+          }
+          if [ -s bawbel-results.sarif ]; then sarif=written; else sarif=absent; fi
+          expect "outcome" "$OUTCOME" "$WANT_OUTCOME"
+          expect "SARIF file" "$sarif" "$WANT_SARIF"
+          if [ "$WANT_OUTCOME" = "success" ]; then
+            expect "result" "$RESULT" "$WANT_RESULT"
+            expect "recommendation" "$RECOMMENDATION" "$WANT_RECOMMENDATION"
+            if [ -n "$WANT_COUNT" ]; then
+              expect "findings-count" "$COUNT" "$WANT_COUNT"
+            fi
+          fi
+          exit "$failed"
