@@ -87,11 +87,17 @@ recommends to review: with `bawbel-scanner` 1.5.0 or later, a folder that holds 
 scanner did not read is one. `result` said `clean` for it before. A workflow that tests
 `result == 'clean'` no longer matches such a scan.
 
-`recommendation` comes from the scan that the action already runs, and that scan is given no
-severity threshold. A finding at `fail-on-severity` does not turn it into `BLOCK`: that is what
-`fail-on-severity` is for. `BLOCK` is what the scanner says for a critical toxic flow: findings
-that together form an attack chain. Two HIGH findings can make one. `ALLOW` says what the
-scanner's engines found in the files they read, and no more.
+`recommendation` comes from the scan that the action already runs. That scan is given the same
+`fail-on-severity` as the severity check, so `BLOCK` means what it means in the scanner's own log:
+a finding at that severity or above, or a critical toxic flow, which is findings that together
+form an attack chain. `REVIEW` is what the scanner says for other findings, and for a scan it could
+not fully read, such as a script it did not read. `ALLOW` says what the scanner's engines found in
+the files they read, and no more.
+
+With `fail-on-severity: none` the scan has no severity threshold. A single finding then gives
+`REVIEW`, whatever its severity, and only a critical toxic flow gives `BLOCK`. So
+`fail-on-recommendation: block` with `fail-on-severity: none` does not fail for one CRITICAL
+finding, as in the scanner's own command. The action prints a warning when you set that pair.
 
 See [`action.yml`](action.yml) for full input/output reference.
 
@@ -104,8 +110,9 @@ See [`action.yml`](action.yml) for full input/output reference.
   1.5.0 stops the action before any scan, because before 1.5.0 the scanner does not recommend
   REVIEW for a script it left unread. A value other than `none`, `review` or `block` also stops
   the action before any scan.
-- The scan did not run: the path does not exist, it holds no file the scanner reads, or the
-  scanner failed to install or start.
+- The scan did not run: the path does not exist, it holds no file the scanner reads, the scanner
+  failed to install or start, or `fail-on-severity` is a value the scanner does not accept (it
+  takes the lower case names in the table).
 - A file could not be scanned, for example one over the scanner's 10 MB limit, or a symlink to a
   file outside `path`. The log names each file and the reason. A symlink to a file that the same
   scan read, such as `CLAUDE.md` to `AGENTS.md`, does not fail the step.

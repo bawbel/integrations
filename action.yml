@@ -18,12 +18,12 @@ inputs:
     default: "true"
 
   fail-on-severity:
-    description: "Exit with code 2 if findings at this severity or above. One of: critical, high, medium, low, none"
+    description: "Exit with code 2 if findings at this severity or above. One of: critical, high, medium, low, none (lower case). The scan behind the recommendation output is given the same level, so BLOCK means a finding at it"
     required: false
     default: "high"
 
   fail-on-recommendation:
-    description: "Fail the step when the scanner's recommendation is at this level or above. One of: none, review, block. review fails on REVIEW or BLOCK, block fails on BLOCK. Needs bawbel-scanner 1.5.0 or later. Independent of fail-on-severity"
+    description: "Fail the step when the scanner's recommendation is at this level or above. One of: none, review, block. review fails on REVIEW or BLOCK, block fails on BLOCK. Needs bawbel-scanner 1.5.0 or later. BLOCK follows fail-on-severity: with none, only a critical toxic flow gives BLOCK"
     required: false
     default: "none"
 
@@ -61,7 +61,7 @@ outputs:
     value: ${{ steps.scan.outputs.risk-score }}
 
   recommendation:
-    description: "The strictest recommendation of the scan: ALLOW, REVIEW or BLOCK. Empty when the installed scanner gives none (before 1.4.0)"
+    description: "The strictest recommendation of the scan: ALLOW, REVIEW or BLOCK. BLOCK is a finding at fail-on-severity or above, or a critical toxic flow. Empty when the installed scanner gives none (before 1.4.0)"
     value: ${{ steps.scan.outputs.recommendation }}
 
   result:
@@ -91,6 +91,7 @@ runs:
       shell: bash
       env:
         FAIL_ON_RECOMMENDATION: ${{ inputs.fail-on-recommendation }}
+        FAIL_ON_SEVERITY: ${{ inputs.fail-on-severity }}
       run: |
         case "$FAIL_ON_RECOMMENDATION" in
           none)
@@ -119,6 +120,12 @@ runs:
           exit 1
         fi
 
+        # With fail-on-severity none the scan has no severity threshold, and the scanner says
+        # BLOCK only for a critical toxic flow, not for a finding.
+        if [ "$FAIL_ON_RECOMMENDATION" = "block" ] && [ "$FAIL_ON_SEVERITY" = "none" ]; then
+          echo "::warning::fail-on-severity is none, so the scan has no severity threshold and the scanner does not recommend BLOCK for a finding, whatever its severity. fail-on-recommendation block then fails only for a critical toxic flow. Set fail-on-severity to the level you want BLOCK at"
+        fi
+
     # Fail closed: a scanner error, output that is not JSON, or a file that could not be
     # scanned fails this step. None of them reads as a clean result.
     - name: Run Bawbel scan
@@ -129,6 +136,7 @@ runs:
         SCAN_FORMAT: ${{ inputs.format }}
         SCAN_RECURSIVE: ${{ inputs.recursive }}
         SCAN_NO_IGNORE: ${{ inputs.no-ignore }}
+        SCAN_FAIL_ON: ${{ inputs.fail-on-severity }}
       run: |
         ARGS=()
         if [ "$SCAN_RECURSIVE" = "true" ]; then
@@ -149,7 +157,19 @@ runs:
           echo "sarif-file=$SARIF_FILE" >> "$GITHUB_OUTPUT"
         fi
 
-        if ! JSON_OUT=$(bawbel scan "$SCAN_PATH" "${ARGS[@]}" --format json 2> "$ERR_LOG"); then
+        # This scan is given the severity of the severity step, so that the recommendation in its
+        # JSON is the one in the scanner's own log: BLOCK for a finding at that level. The scanner
+        # then exits 2 for such a finding and still writes the JSON. 2 is also its code for a value
+        # or an option it does not accept, which writes none, so 2 is accepted only with JSON,
+        # below. Any other code fails the step. The severity step is still the one that fails the
+        # action for the finding.
+        JSON_ARGS=("${ARGS[@]}")
+        if [ "$SCAN_FAIL_ON" != "none" ]; then
+          JSON_ARGS+=(--fail-on-severity "$SCAN_FAIL_ON")
+        fi
+        STATUS=0
+        JSON_OUT=$(bawbel scan "$SCAN_PATH" "${JSON_ARGS[@]}" --format json 2> "$ERR_LOG") || STATUS=$?
+        if [ "$STATUS" != "0" ] && [ "$STATUS" != "2" ]; then
           cat "$ERR_LOG" >&2
           echo "::error::bawbel scan failed"
           exit 1
@@ -193,7 +213,11 @@ runs:
         print('missed=' + str(len(missed)))
         " <<<"$JSON_OUT"); then
           cat "$ERR_LOG" >&2
-          echo "::error::bawbel scan output is not JSON: no scannable files under the path, or the scanner failed"
+          if [ "$STATUS" = "2" ]; then
+            echo "::error::bawbel scan exited with code 2 and wrote no JSON result, so it is not a finding at fail-on-severity. Check that fail-on-severity is critical, high, medium, low or none in lower case, and the path. The log above has the scanner's message"
+          else
+            echo "::error::bawbel scan output is not JSON: no scannable files under the path, or the scanner failed"
+          fi
           exit 1
         fi
 
@@ -204,7 +228,15 @@ runs:
           exit 1
         fi
 
-        echo "findings-count=$(echo "$SUMMARY" | grep '^count=' | cut -d= -f2)" >> "$GITHUB_OUTPUT"
+        # Exit 2 means a finding at the threshold. JSON with none contradicts it, so it fails.
+        COUNT="$(echo "$SUMMARY" | grep '^count=' | cut -d= -f2)"
+        if [ "$STATUS" = "2" ] && [ "$COUNT" = "0" ]; then
+          cat "$ERR_LOG" >&2
+          echo "::error::bawbel scan exited with code 2, and its JSON has no findings, so the exit code is not a finding at fail-on-severity"
+          exit 1
+        fi
+
+        echo "findings-count=$COUNT" >> "$GITHUB_OUTPUT"
         echo "risk-score=$(echo "$SUMMARY" | grep '^score=' | cut -d= -f2)" >> "$GITHUB_OUTPUT"
         echo "result=$(echo "$SUMMARY" | grep '^result=' | cut -d= -f2)" >> "$GITHUB_OUTPUT"
         echo "recommendation=$(echo "$SUMMARY" | grep '^recommendation=' | cut -d= -f2)" >> "$GITHUB_OUTPUT"
