@@ -22,6 +22,11 @@ inputs:
     required: false
     default: "high"
 
+  fail-on-recommendation:
+    description: "Fail the step when the scanner's recommendation is at this level or above. One of: none, review, block. review fails on REVIEW or BLOCK, block fails on BLOCK. Needs bawbel-scanner 1.5.0 or later. Independent of fail-on-severity"
+    required: false
+    default: "none"
+
   format:
     description: "Output format. One of: text, json, sarif"
     required: false
@@ -55,8 +60,12 @@ outputs:
     description: "Risk score 0.0 to 10.0"
     value: ${{ steps.scan.outputs.risk-score }}
 
+  recommendation:
+    description: "The strictest recommendation of the scan: ALLOW, REVIEW or BLOCK. Empty when the installed scanner gives none (before 1.4.0)"
+    value: ${{ steps.scan.outputs.recommendation }}
+
   result:
-    description: "clean or findings"
+    description: "findings when there are findings. review when there are none and the recommendation is not ALLOW. clean when the recommendation is ALLOW, or when the scanner gives none"
     value: ${{ steps.scan.outputs.result }}
 
 runs:
@@ -72,6 +81,42 @@ runs:
           pip install "bawbel-scanner[${BAWBEL_EXTRAS}]" --quiet
         else
           pip install "bawbel-scanner[${BAWBEL_EXTRAS}]==${BAWBEL_VERSION}" --quiet
+        fi
+
+    # Stop before any scan when fail-on-recommendation cannot work: a value that is not none,
+    # review or block, or a scanner older than 1.5.0. Before 1.5.0 the scanner does not name a
+    # script it left unread, so a gate on REVIEW would let that scan through. With none, nothing
+    # here runs, and the version of the scanner is not read.
+    - name: Check fail-on-recommendation
+      shell: bash
+      env:
+        FAIL_ON_RECOMMENDATION: ${{ inputs.fail-on-recommendation }}
+      run: |
+        case "$FAIL_ON_RECOMMENDATION" in
+          none)
+            exit 0
+            ;;
+          review|block)
+            ;;
+          *)
+            # %q puts a value with a newline or control character on one line, quoted
+            printf '::error::fail-on-recommendation must be none, review or block, not %s\n' \
+              "$(printf '%q' "${FAIL_ON_RECOMMENDATION:0:40}")"
+            exit 1
+            ;;
+        esac
+
+        INSTALLED="$(bawbel --version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)"
+        if [ -z "$INSTALLED" ]; then
+          echo "::error::fail-on-recommendation needs bawbel-scanner 1.5.0 or later, and the version of the installed scanner could not be read"
+          exit 1
+        fi
+        MAJOR="${INSTALLED%%.*}"
+        MINOR="${INSTALLED#*.}"
+        MINOR="${MINOR%%.*}"
+        if [ "$((10#$MAJOR))" -lt 1 ] || { [ "$((10#$MAJOR))" -eq 1 ] && [ "$((10#$MINOR))" -lt 5 ]; }; then
+          echo "::error::fail-on-recommendation needs bawbel-scanner 1.5.0 or later, and $INSTALLED is installed. Set version to 1.5.0 or later, or set fail-on-recommendation to none"
+          exit 1
         fi
 
     # Fail closed: a scanner error, output that is not JSON, or a file that could not be
@@ -125,9 +170,26 @@ runs:
                   and not (os.path.islink(r['file_path']) and os.path.realpath(r['file_path']) in read)]
         for path in missed:
             print('not scanned: ' + ascii(path), file=sys.stderr)
+        # The strictest recommendation of all results. A result with none (a scanner before 1.4.0,
+        # or a result with an error) is left out. A value that is not one of the three is never
+        # read as ALLOW: it counts as REVIEW.
+        rank = {'ALLOW': 0, 'REVIEW': 1, 'BLOCK': 2}
+        given = [r.get('recommendation') for r in data if r.get('recommendation') not in (None, '')]
+        for value in given:
+            if not (isinstance(value, str) and value in rank):
+                print('unknown recommendation read as REVIEW: ' + ascii(value), file=sys.stderr)
+        given = [v if isinstance(v, str) and v in rank else 'REVIEW' for v in given]
+        worst = max(given, key=rank.get, default='')
+        for r in data:
+            if r.get('recommendation_reason'):
+                print('recommendation: ' + ascii(r.get('file_path')) + ': ' + ascii(r['recommendation_reason']), file=sys.stderr)
+        # findings when there are findings. review when there are none and the scanner does not say
+        # ALLOW. clean when it says ALLOW, and when it says nothing, as before.
+        result = 'findings' if total > 0 else ('clean' if worst in ('', 'ALLOW') else 'review')
         print('count=' + str(total))
         print('score=' + str(round(score, 1)))
-        print('result=' + ('findings' if total > 0 else 'clean'))
+        print('result=' + result)
+        print('recommendation=' + worst)
         print('missed=' + str(len(missed)))
         " <<<"$JSON_OUT"); then
           cat "$ERR_LOG" >&2
@@ -145,6 +207,7 @@ runs:
         echo "findings-count=$(echo "$SUMMARY" | grep '^count=' | cut -d= -f2)" >> "$GITHUB_OUTPUT"
         echo "risk-score=$(echo "$SUMMARY" | grep '^score=' | cut -d= -f2)" >> "$GITHUB_OUTPUT"
         echo "result=$(echo "$SUMMARY" | grep '^result=' | cut -d= -f2)" >> "$GITHUB_OUTPUT"
+        echo "recommendation=$(echo "$SUMMARY" | grep '^recommendation=' | cut -d= -f2)" >> "$GITHUB_OUTPUT"
 
     - name: Check severity threshold
       shell: bash
@@ -168,3 +231,38 @@ runs:
         fi
 
         bawbel scan "$SCAN_PATH" "${ARGS[@]}" --fail-on-severity "$FAIL_ON" --format text
+
+    # Decided from the recommendation that the scan step read from its JSON. It starts no scan, and
+    # it runs when findings-count is 0, which is the case the severity check above cannot see.
+    - name: Check recommendation threshold
+      shell: bash
+      env:
+        FAIL_ON_RECOMMENDATION: ${{ inputs.fail-on-recommendation }}
+        RECOMMENDATION: ${{ steps.scan.outputs.recommendation }}
+      run: |
+        case "$FAIL_ON_RECOMMENDATION" in
+          none)
+            exit 0
+            ;;
+          review)
+            STOPS="REVIEW BLOCK"
+            ;;
+          block)
+            STOPS="BLOCK"
+            ;;
+          *)
+            echo "::error::fail-on-recommendation must be none, review or block"
+            exit 1
+            ;;
+        esac
+
+        if [ -z "$RECOMMENDATION" ]; then
+          echo "::error::fail-on-recommendation is $FAIL_ON_RECOMMENDATION, and the scan gave no recommendation"
+          exit 1
+        fi
+        for STOP in $STOPS; do
+          if [ "$RECOMMENDATION" = "$STOP" ]; then
+            echo "::error::the scanner recommends $RECOMMENDATION, and fail-on-recommendation is $FAIL_ON_RECOMMENDATION"
+            exit 2
+          fi
+        done
