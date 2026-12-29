@@ -66,25 +66,64 @@ jobs:
 |---|---|---|
 | `path` | `.` | Path to scan |
 | `fail-on-severity` | `high` | `critical` \| `high` \| `medium` \| `low` \| `none` |
+| `fail-on-recommendation` | `none` | `none` \| `review` \| `block`. Fails the step on the scanner's recommendation, also when there are no findings. Needs `bawbel-scanner` 1.5.0 or later |
 | `format` | `sarif` | `sarif` \| `json` \| `text` |
 | `recursive` | `true` | Scan subdirectories |
 | `version` | `latest` | `bawbel-scanner` version to install |
 | `extras` | `all` | pip extras: `yara semgrep llm magika all` |
+
+**Outputs**
+
+| Output | Value |
+|---|---|
+| `result` | `findings` when there are findings. `review` when there are none and `recommendation` is `REVIEW` or `BLOCK`. `clean` when `recommendation` is `ALLOW`, and when it is empty |
+| `recommendation` | The strictest of `ALLOW`, `REVIEW` and `BLOCK` over all files scanned, as the scanner gives it. Empty when the installed scanner gives none (before 1.4.0) |
+| `findings-count` | Number of active findings |
+| `risk-score` | The highest risk score, 0.0 to 10.0 |
+| `sarif-file` | Path of the SARIF file, when `format` is `sarif` |
+
+**`result` can be `review`.** A scan can have no findings and still be one that the scanner
+recommends to review: with `bawbel-scanner` 1.5.0 or later, a folder that holds a script the
+scanner did not read is one. `result` said `clean` for it before. A workflow that tests
+`result == 'clean'` no longer matches such a scan.
+
+`recommendation` comes from the scan that the action already runs. That scan is given the same
+`fail-on-severity` as the severity check, so `BLOCK` means what it means in the scanner's own log:
+a finding at that severity or above, or a critical toxic flow, which is findings that together
+form an attack chain. `REVIEW` is what the scanner says for other findings, and for a scan it could
+not fully read, such as a script it did not read. `ALLOW` says what the scanner's engines found in
+the files they read, and no more.
+
+With `fail-on-severity: none` the scan has no severity threshold. A single finding then gives
+`REVIEW`, whatever its severity, and only a critical toxic flow gives `BLOCK`. So
+`fail-on-recommendation: block` with `fail-on-severity: none` does not fail for one CRITICAL
+finding, as in the scanner's own command. The action prints a warning when you set that pair.
 
 See [`action.yml`](action.yml) for full input/output reference.
 
 **What fails the step**
 
 - A finding at or above `fail-on-severity`.
-- The scan did not run: the path does not exist, it holds no file the scanner reads, or the
-  scanner failed to install or start.
+- A recommendation at or above `fail-on-recommendation`: `review` fails on `REVIEW` and `BLOCK`,
+  `block` fails on `BLOCK`. It reads the recommendation of the scan that already ran, starts no
+  other scan, and works when there are no findings. With `review` or `block`, a scanner older than
+  1.5.0 stops the action before any scan, because before 1.5.0 the scanner does not recommend
+  REVIEW for a script it left unread. A value other than `none`, `review` or `block` also stops
+  the action before any scan.
+- The scan did not run: the path does not exist, it holds no file the scanner reads, the scanner
+  failed to install or start, or `fail-on-severity` is a value the scanner does not accept (it
+  takes the lower case names in the table).
 - A file could not be scanned, for example one over the scanner's 10 MB limit, or a symlink to a
   file outside `path`. The log names each file and the reason. A symlink to a file that the same
   scan read, such as `CLAUDE.md` to `AGENTS.md`, does not fail the step.
 
-`fail-on-severity: none` turns off the first of these only. The action does not fail when an
-optional engine is missing or fails, or on a file type the scanner does not read, such as a script
-bundled with a skill. The scan output lists both.
+`fail-on-severity: none` turns off the first of these only. `fail-on-recommendation` is `none` by
+default, so unless you set it, the step fails in the same cases as before.
+
+The action does not fail when an optional engine is missing or fails, or on a file type the
+scanner does not read, such as a script bundled with a skill. The scan output lists both. The
+exception is `fail-on-recommendation` set to `review`: it also fails a folder scan that left such
+a script unread, because the scanner recommends REVIEW for it.
 
 ### Pinning and releases
 
