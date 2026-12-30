@@ -7,7 +7,8 @@
 # until someone decides what to do with it.
 #
 # The scanner version is pinned so that a new release cannot turn a push red. Dependabot does
-# not read this line, so bump it by hand.
+# not read this line, so bump it by hand. 1.5.1 is the first version that is not covered by the
+# published advisory GHSA-3r8f-cgxm-22m6 (a small file can keep a scan busy for a very long time).
 name: Self-scan
 
 on:
@@ -27,7 +28,7 @@ jobs:
       - name: Install the scanner into a virtualenv
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install --quiet "bawbel-scanner[all]==1.3.0"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet "bawbel-scanner[all]==1.5.1"
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
 
       - name: Engines

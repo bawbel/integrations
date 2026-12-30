@@ -68,6 +68,7 @@ jobs:
 | `fail-on-severity` | `high` | `critical` \| `high` \| `medium` \| `low` \| `none` |
 | `fail-on-recommendation` | `none` | `none` \| `review` \| `block`. Fails the step on the scanner's recommendation, also when there are no findings. Needs `bawbel-scanner` 1.5.0 or later |
 | `format` | `sarif` | `sarif` \| `json` \| `text` |
+| `no-ignore` | `false` | Override all `bawbel-ignore` suppressions (audit mode) |
 | `recursive` | `true` | Scan subdirectories |
 | `version` | `latest` | `bawbel-scanner` version to install |
 | `extras` | `all` | pip extras: `yara semgrep llm magika all` |
@@ -207,7 +208,7 @@ repos:
   - repo: https://github.com/bawbel/integrations
     rev: e93f9e8525e87777ab6cfff694dca9f01fb3013a  # frozen: v1.2.1
     hooks:
-      - id: bawbel-scan          # pattern engine only (~15ms per file)
+      - id: bawbel-scan          # pattern engine only
 ```
 
 All engines (YARA + Semgrep + Magika; slower, more thorough):
@@ -231,13 +232,32 @@ repos:
         args: ["--fail-on-severity", "critical"]
 ```
 
+Fail on the scanner's recommendation. The scanner gives each file a recommendation: `ALLOW`,
+`REVIEW` or `BLOCK`. `BLOCK` is a finding at `--fail-on-severity` or above, or a critical toxic
+flow, which is findings that together form an attack chain. Each finding of a chain can be below
+the severity threshold, so the threshold alone does not see it. The hook fails on `BLOCK` by
+default (`block`). With `review` it also fails on `REVIEW`, which is what the scanner says for
+anything else that is not `ALLOW`, such as a finding below the severity threshold:
+
+```yaml
+repos:
+  - repo: https://github.com/bawbel/integrations
+    rev: <release-commit-sha>  # frozen: <release tag>
+    hooks:
+      - id: bawbel-scan
+        args: ["--fail-on-recommendation", "review"]
+```
+
+`--fail-on-recommendation` is not in v1.2.1: use a release after it. The environment that
+pre-commit builds for the hook installs `bawbel-scanner` 1.5.1 or later.
+
 ### Option 2: local hook (air-gapped / no GitHub access)
 
 Use this when your environment cannot reach GitHub, or you want to manage
 the scanner version yourself.
 
 ```bash
-pip install "bawbel-scanner>=1.0.1"
+pip install "bawbel-scanner>=1.5.1"
 ```
 
 ```yaml
@@ -292,6 +312,23 @@ AVE vulnerabilities found (HIGH+):
   [HIGH] AVE-2026-00004  skill.md  line 2
 
 Run 'bawbel report skill.md' for remediation steps.
+Add '<!-- bawbel-ignore: rule_id -->' to suppress false positives.
+See: https://github.com/bawbel/scanner/blob/main/docs/guides/suppression.md
+```
+
+A file whose findings are each below the threshold but together form a critical toxic flow, with
+`--fail-on-severity critical`:
+
+```
+Bawbel Scanner
+──────────────────────────────────────────────────
+Scanner recommendation BLOCK:
+  flow.md: BLOCK
+    toxic flow (CRITICAL): Goal Override + Command Execution Chain
+    [HIGH] AVE-2026-00007  flow.md  line 3
+    [HIGH] AVE-2026-00004  flow.md  line 5
+
+Run 'bawbel report <file>' for remediation steps.
 Add '<!-- bawbel-ignore: rule_id -->' to suppress false positives.
 See: https://github.com/bawbel/scanner/blob/main/docs/guides/suppression.md
 ```

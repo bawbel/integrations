@@ -29,7 +29,7 @@ jobs:
       - name: Install this package, the scanner and PyYAML into a virtualenv
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install --quiet . "bawbel-scanner>=1.0.1" pyyaml
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet . "bawbel-scanner>=1.5.1" pyyaml
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
 
       # MinimumVersion, RecommendationGate and ImportFailure need neither the package nor the
