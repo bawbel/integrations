@@ -26,3 +26,6 @@ jobs:
 
       - name: Pin checker tests (tests/test_check_pins.py)
         run: python3 -m unittest tests.test_check_pins -v
+
+      - name: Every test file is run by a workflow (tests/test_workflows_run_the_tests.py)
+        run: python3 -m unittest tests.test_workflows_run_the_tests -v
