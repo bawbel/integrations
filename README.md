@@ -257,9 +257,9 @@ pre-commit passes every staged file to one call, and `bawbel scan` takes one
 path. So the hook runs `bawbel scan` once for each file, in a short `bash` loop,
 and fails if any file has a finding at `high` or above. To change the level,
 change `high` in the script. It scans every file even after one fails. It does
-not read the scanner's recommendation (the `bawbel-scan` hook of Option 1 does),
-and it needs `bash` on the machine that commits. Do not put the severity in
-`args`: pre-commit appends `args` to the call, so the loop would scan it as a file.
+not read the scanner's recommendation, and it needs `bash` on the machine that
+commits. Do not put the severity in `args`: pre-commit appends `args` to the
+call, so the loop would take each of them for a file name and the hook would fail.
 
 All engines:
 
