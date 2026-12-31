@@ -70,7 +70,7 @@ jobs:
 | `format` | `sarif` | `sarif` \| `json` \| `text` |
 | `recursive` | `true` | Scan subdirectories |
 | `version` | `latest` | `bawbel-scanner` version to install |
-| `extras` | `all` | pip extras: `yara semgrep llm magika all` |
+| `extras` | `yara` | pip extras: `yara semgrep llm magika all`. `all` also installs Semgrep, Magika and the LLM stage. |
 
 **Outputs**
 
@@ -323,7 +323,7 @@ bawbel-scan:
   stage: test
   image: python:3.12-slim
   script:
-    - pip install "bawbel-scanner[all]"
+    - pip install "bawbel-scanner[yara]"
     - bawbel scan . --recursive --format sarif > bawbel-results.sarif
   artifacts:
     reports:
@@ -340,7 +340,7 @@ bawbel-gate:
   stage: test
   image: python:3.12-slim
   script:
-    - pip install "bawbel-scanner[all]"
+    - pip install "bawbel-scanner[yara]"
     - bawbel scan . --recursive --fail-on-severity high
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
@@ -359,7 +359,7 @@ pipeline {
     stages {
         stage('Bawbel Security Scan') {
             steps {
-                sh 'pip install "bawbel-scanner[all]"'
+                sh 'pip install "bawbel-scanner[yara]"'
                 sh 'bawbel scan . --recursive --format sarif > bawbel-results.sarif'
             }
             post {
@@ -380,7 +380,7 @@ Fail the build on HIGH+ findings:
 stage('Bawbel Security Scan') {
     steps {
         sh '''
-            pip install "bawbel-scanner[all]"
+            pip install "bawbel-scanner[yara]"
             bawbel scan . --recursive --fail-on-severity high
         '''
     }
@@ -397,7 +397,7 @@ pipeline {
     stages {
         stage('Scan') {
             steps {
-                sh 'pip install "bawbel-scanner[all]"'
+                sh 'pip install "bawbel-scanner[yara]"'
                 sh 'bawbel scan . --recursive --fail-on-severity high'
             }
         }
@@ -421,7 +421,7 @@ jobs:
       - checkout
       - run:
           name: Install Bawbel Scanner
-          command: pip install "bawbel-scanner[all]"
+          command: pip install "bawbel-scanner[yara]"
       - run:
           name: Scan for AVE vulnerabilities
           command: |
@@ -463,7 +463,7 @@ steps:
     inputs:
       versionSpec: '3.12'
 
-  - script: pip install "bawbel-scanner[all]"
+  - script: pip install "bawbel-scanner[yara]"
     displayName: Install Bawbel Scanner
 
   - script: |
@@ -498,7 +498,7 @@ pipelines:
         name: Bawbel Security Scan
         image: python:3.12-slim
         script:
-          - pip install "bawbel-scanner[all]"
+          - pip install "bawbel-scanner[yara]"
           - bawbel scan . --recursive --format sarif > bawbel-results.sarif
         artifacts:
           - bawbel-results.sarif
@@ -506,7 +506,7 @@ pipelines:
         name: Bawbel Gate
         image: python:3.12-slim
         script:
-          - pip install "bawbel-scanner[all]"
+          - pip install "bawbel-scanner[yara]"
           - bawbel scan . --recursive --fail-on-severity high
 
   pull-requests:
@@ -515,7 +515,7 @@ pipelines:
           name: Bawbel Security Scan
           image: python:3.12-slim
           script:
-            - pip install "bawbel-scanner[all]"
+            - pip install "bawbel-scanner[yara]"
             - bawbel scan . --recursive --fail-on-severity high
 ```
 
@@ -582,10 +582,11 @@ runs the same checks and takes the same settings as `GATE_*` variables.
 
 ```bash
 pip install bawbel-scanner                  # pattern engine only
-pip install "bawbel-scanner[all]"           # all engines (recommended)
+pip install "bawbel-scanner[yara]"          # pattern + YARA rules (recommended)
 pip install "bawbel-scanner[yara,semgrep]"  # pattern + YARA + Semgrep
 pip install "bawbel-scanner[magika]"        # + content-type verification
 pip install "bawbel-scanner[llm]"           # + LLM semantic analysis
+pip install "bawbel-scanner[all]"           # Semgrep, Magika and the LLM stage too (112 packages, about 918 MB with scanner 1.5.1)
 ```
 
 First scan:

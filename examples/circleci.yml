@@ -13,7 +13,7 @@ jobs:
       - checkout
       - run:
           name: Install Bawbel Scanner
-          command: pip install "bawbel-scanner[all]"
+          command: pip install "bawbel-scanner[yara]"
       - run:
           name: Scan for AVE vulnerabilities
           # `--format sarif` prints to stdout, so redirect it into the file stored below.
@@ -55,7 +55,7 @@ workflows:
 #     steps:
 #       - run:
 #           name: Install Bawbel Scanner
-#           command: pip install "bawbel-scanner[all]"
+#           command: pip install "bawbel-scanner[yara]"
 #       - run:
 #           name: Scan
 #           command: bawbel scan . --recursive --fail-on-severity << parameters.severity >>
