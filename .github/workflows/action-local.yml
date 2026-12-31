@@ -522,3 +522,75 @@ jobs:
             failed=1
           fi
           exit "$failed"
+
+  # What a workflow gets when it sets no `extras`, and what `extras: all` gives. Both jobs read the
+  # installed packages, so they fail if the default brings in Semgrep, Magika or the LLM stage, or
+  # if `all` stops bringing them. The fixture is text; nothing runs.
+  extras-default:
+    name: extras (the default installs YARA, not Semgrep, Magika or the LLM stage)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Run ./ with no extras input
+        id: bawbel
+        uses: ./
+        with:
+          path: tests/fixtures/test_skill.md
+          recursive: "false"
+          fail-on-severity: none
+
+      - name: Fail unless YARA is installed and Semgrep, Magika and the LLM stage are not
+        env:
+          RESULT: ${{ steps.bawbel.outputs.result }}
+        run: |
+          failed=0
+          for name in yara-python; do
+            if ! pip show "$name" > /dev/null 2>&1; then
+              echo "::error::$name is not installed by the default extras"
+              failed=1
+            fi
+          done
+          for name in semgrep magika litellm; do
+            if pip show "$name" > /dev/null 2>&1; then
+              echo "::error::$name is installed by the default extras"
+              failed=1
+            fi
+          done
+          if [ "$RESULT" != "findings" ]; then
+            echo "::error::result: expected 'findings', got '$RESULT'"
+            failed=1
+          fi
+          exit "$failed"
+
+  extras-all:
+    name: extras (all installs YARA, Semgrep, Magika and the LLM stage)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Run ./ with extras all
+        id: bawbel
+        uses: ./
+        with:
+          path: tests/fixtures/test_skill.md
+          recursive: "false"
+          fail-on-severity: none
+          extras: all
+
+      - name: Fail unless YARA, Semgrep, Magika and the LLM stage are installed
+        env:
+          RESULT: ${{ steps.bawbel.outputs.result }}
+        run: |
+          failed=0
+          for name in yara-python semgrep magika litellm; do
+            if ! pip show "$name" > /dev/null 2>&1; then
+              echo "::error::$name is not installed by extras: all"
+              failed=1
+            fi
+          done
+          if [ "$RESULT" != "findings" ]; then
+            echo "::error::result: expected 'findings', got '$RESULT'"
+            failed=1
+          fi
+          exit "$failed"

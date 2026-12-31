@@ -18,7 +18,7 @@ bawbel-scan:
   image: python:3.12-slim
 
   script:
-    - pip install "bawbel-scanner[all]"
+    - pip install "bawbel-scanner[yara]"
     # `--format sarif` prints to stdout, so redirect it into the file the report points at.
     # No --fail-on-severity here: it exits 2 on findings, and a failed job is not ingested.
     - bawbel scan . --recursive --format sarif > bawbel-results.sarif
@@ -40,7 +40,7 @@ bawbel-gate:
   image: python:3.12-slim
 
   script:
-    - pip install "bawbel-scanner[all]"
+    - pip install "bawbel-scanner[yara]"
     - bawbel scan . --recursive --fail-on-severity high
 
   rules:
@@ -63,7 +63,7 @@ bawbel-gate:
 #   stage: test
 #   image: python:3.12-slim
 #   script:
-#     - pip install "bawbel-scanner[all]"
+#     - pip install "bawbel-scanner[yara]"
 #     - git diff --name-only origin/$CI_DEFAULT_BRANCH...HEAD |
 #         grep -E '\.(md|yaml|yml|json)$' |
 #         xargs -r bawbel scan --fail-on-severity high

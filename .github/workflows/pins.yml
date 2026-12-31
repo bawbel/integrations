@@ -1,10 +1,10 @@
 # Every action and pre-commit rev in this repo is pinned by commit SHA (RELEASING.md).
 # fetch-depth 0 brings the tags, which the checker needs to compare a SHA with its release.
-# The test steps run only tests that need nothing but the standard library: tests/test_check_pins.py,
-# tests/test_docs_snippets.py and tests/test_workflows_run_the_tests.py. The hook tests need the
-# installed package, so they run in Hook tests (hooks.yml), where BAWBEL_HOOK_TESTS_REQUIRED=1 turns
-# a skip into a failure. A new test file needs a step in a workflow: the last step fails for a test
-# file that no workflow runs.
+# The test steps run only tests that need nothing but the standard library (and bash):
+# tests/test_check_pins.py, tests/test_docs_snippets.py, tests/test_install_extras.py and
+# tests/test_workflows_run_the_tests.py. The hook tests need the installed package, so they run in
+# Hook tests (hooks.yml), where BAWBEL_HOOK_TESTS_REQUIRED=1 turns a skip into a failure. A new test
+# file needs a step in a workflow: the last step fails for a test file that no workflow runs.
 name: Pins
 
 on:
@@ -32,6 +32,9 @@ jobs:
 
       - name: README pre-commit snippets (tests/test_docs_snippets.py)
         run: python3 -m unittest tests.test_docs_snippets -v
+
+      - name: Install extras (tests/test_install_extras.py)
+        run: python3 -m unittest tests.test_install_extras -v
 
       - name: Every test file is run by a workflow (tests/test_workflows_run_the_tests.py)
         run: python3 -m unittest tests.test_workflows_run_the_tests -v

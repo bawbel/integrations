@@ -43,9 +43,9 @@ inputs:
     default: "latest"
 
   extras:
-    description: "pip extras to install. One of: yara, semgrep, llm, magika, all"
+    description: "pip extras to install. One of: yara, semgrep, llm, magika, all. The default is yara. all also installs Semgrep, Magika and the LLM stage."
     required: false
-    default: "all"
+    default: "yara"
 
 outputs:
   sarif-file:
