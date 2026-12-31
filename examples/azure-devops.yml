@@ -25,7 +25,7 @@ steps:
       versionSpec: '3.12'
     displayName: Use Python 3.12
 
-  - script: pip install "bawbel-scanner[all]"
+  - script: pip install "bawbel-scanner[yara]"
     displayName: Install Bawbel Scanner
 
   # `--format sarif` prints to stdout, so redirect it into the file published below.
@@ -60,7 +60,7 @@ steps:
 #     type: string
 #     default: high
 # steps:
-#   - script: pip install "bawbel-scanner[all]"
+#   - script: pip install "bawbel-scanner[yara]"
 #     displayName: Install Bawbel Scanner
 #   - script: bawbel scan . --recursive --fail-on-severity ${{ parameters.severity }}
 #     displayName: Bawbel Security Scan
