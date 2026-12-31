@@ -19,7 +19,7 @@
   types_or: [markdown, yaml, json]
   pass_filenames: true
   additional_dependencies:
-    - "bawbel-scanner>=1.0.1"
+    - "bawbel-scanner>=1.5.1"
 
 - id: bawbel-scan-all
   name: Bawbel Scanner (all engines)
@@ -31,4 +31,4 @@
   types_or: [markdown, yaml, json]
   pass_filenames: true
   additional_dependencies:
-    - "bawbel-scanner[all]>=1.0.1"
+    - "bawbel-scanner[all]>=1.5.1"

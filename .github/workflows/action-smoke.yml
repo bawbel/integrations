@@ -34,7 +34,8 @@ jobs:
           COUNT: ${{ steps.bawbel.outputs.findings-count }}
         run: |
           echo "result=$RESULT findings-count=$COUNT"
-          # The action reports "clean" when the scanner errors, so success alone proves nothing.
+          # The action succeeds when the scan finds nothing, so success alone does not show that
+          # the fixture was read as hostile.
           if [ "$RESULT" != "findings" ] || [ "${COUNT:-0}" -lt 1 ]; then
             echo "::error::expected findings in tests/fixtures/test_skill.md, got result=$RESULT findings-count=$COUNT"
             exit 1

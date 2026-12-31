@@ -36,6 +36,25 @@ hooks:
 
 Choices: `critical` | `high` (default) | `medium` | `low`
 
+### Fail on the scanner's recommendation
+
+The scanner gives each file a recommendation: `ALLOW`, `REVIEW` or `BLOCK`. `BLOCK` is a finding
+at `--fail-on-severity` or above, or a critical toxic flow, which is findings that together form
+an attack chain. Each finding of a chain can be below the severity threshold, so the threshold
+alone does not see it.
+
+```yaml
+hooks:
+  - id: bawbel-scan
+    args: ["--fail-on-recommendation", "review"]
+```
+
+Choices: `block` (default) fails on `BLOCK`. `review` also fails on `REVIEW`, which is what the
+scanner says for anything else that is not `ALLOW`, such as a finding below the severity threshold.
+
+The option is not in v1.2.1: use a release after it. The environment that pre-commit builds for
+the hook installs `bawbel-scanner` 1.5.1 or later.
+
 ### All engines (slower, more thorough)
 
 ```yaml
