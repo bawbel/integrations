@@ -10,6 +10,8 @@ Four groups, from the cheapest to the most real:
                   different ways, and checks the message. Needs nothing but this checkout.
   EntryPoint      runs the installed `bawbel-pre-commit` script. Needs this package and
                   bawbel-scanner installed.
+  LocalHook       runs each `repo: local` hook that the READMEs show, the way pre-commit runs a
+                  `language: system` hook. Needs PyYAML, bash and bawbel-scanner installed.
   RealPreCommit   runs the real `pre-commit try-repo` on this repository with an empty cache,
                   the way a user's .pre-commit-config.yaml would. Needs pre-commit and git, and
                   the network (pre-commit pip-installs the scanner).
@@ -140,6 +142,91 @@ class EntryPoint(HookCase):
     def test_a_file_that_does_not_exist_is_skipped(self):
         result = self.hook("deleted.md")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+
+class LocalHook(HookCase):
+    """The local hooks that the READMEs show, run the way pre-commit runs a `language: system` hook.
+
+    pre-commit runs the words of `entry`, then `args`, then every file it selected, in one call.
+    Doing the same here needs neither pre-commit nor the network. Needs PyYAML, bash and the
+    scanner (`bawbel` on PATH).
+    """
+
+    FENCE = re.compile(r"^```ya?ml[ \t]*\n(?P<body>.*?)^```[ \t]*$", re.DOTALL | re.MULTILINE)
+    FINDING_IN_TEXT = re.compile(r"AVE-\d{4}-\d{5}")
+
+    def setUp(self):
+        self.need(yaml is not None, "PyYAML is not installed (pre-commit brings it)")
+        self.need(shutil.which("bawbel"), "bawbel is not on PATH (pip install bawbel-scanner)")
+        self.need(shutil.which("bash"), "bash is not on PATH")
+        self.hooks = self.local_hooks()
+        self.dir = self.scratch()
+
+    @classmethod
+    def local_hooks(cls):
+        """[(file, hook)] for every hook of a `repo: local` entry in a yaml snippet of the READMEs."""
+        found = []
+        for name in ("README.md", "bawbel_hooks/README.md"):
+            text = (ROOT / name).read_text(encoding="utf-8")
+            for match in cls.FENCE.finditer(text):
+                config = yaml.safe_load(match.group("body"))
+                repos = config.get("repos") if isinstance(config, dict) else None
+                for repo in repos or []:
+                    if isinstance(repo, dict) and repo.get("repo") == "local":
+                        found += [(name, hook) for hook in repo.get("hooks") or []]
+        return found
+
+    def write(self, name, text):
+        (self.dir / name).write_text(text, encoding="utf-8")
+
+    def run_hook(self, hook, files):
+        argv = [*shlex.split(hook["entry"]), *hook.get("args", []), *files]
+        result = run(argv, cwd=self.dir)
+        return result, result.stdout + result.stderr
+
+    def test_the_readme_shows_a_local_hook(self):
+        # Without one, every test below would pass for the wrong reason.
+        self.assertTrue(self.hooks, "no `repo: local` snippet found in the READMEs")
+
+    def test_two_harmless_files_pass(self):
+        self.write("a.md", CLEAN)
+        self.write("b.md", CLEAN)
+        for name, hook in self.hooks:
+            result, output = self.run_hook(hook, ["a.md", "b.md"])
+            self.assertEqual(result.returncode, 0, f"{name} {hook['id']}: {output}")
+
+    def test_a_hostile_file_fails_the_hook_in_any_position(self):
+        self.write("bad.md", HOSTILE)
+        self.write("ok.md", CLEAN)
+        for name, hook in self.hooks:
+            for files in (["bad.md", "ok.md"], ["ok.md", "bad.md"]):
+                result, output = self.run_hook(hook, files)
+                where = f"{name} {hook['id']} {files}: {output}"
+                self.assertNotEqual(result.returncode, 0, where)
+                self.assertRegex(output, self.FINDING_IN_TEXT, where)
+                self.assertNotIn("unexpected extra argument", output, where)
+
+    def test_every_file_is_scanned_after_a_failure(self):
+        self.write("bad.md", HOSTILE)
+        self.write("ok.md", CLEAN)
+        for name, hook in self.hooks:
+            result, output = self.run_hook(hook, ["bad.md", "ok.md"])
+            self.assertRegex(output, r"Scanning:\s+ok\.md", f"{name} {hook['id']}: {output}")
+
+    def test_a_file_name_with_a_space_or_a_leading_dash_is_scanned(self):
+        for file_name in ("my skill.md", "-dash.md"):
+            self.write(file_name, HOSTILE)
+            for name, hook in self.hooks:
+                result, output = self.run_hook(hook, [file_name])
+                where = f"{name} {hook['id']} {file_name!r}: {output}"
+                self.assertNotEqual(result.returncode, 0, where)
+                self.assertRegex(output, self.FINDING_IN_TEXT, where)
+
+    def test_a_path_that_does_not_exist_fails_the_hook(self):
+        # Control: one path was already an error before the change, and must stay one.
+        for name, hook in self.hooks:
+            result, output = self.run_hook(hook, ["missing.md"])
+            self.assertNotEqual(result.returncode, 0, f"{name} {hook['id']}: {output}")
 
 
 class RealPreCommit(HookCase):
