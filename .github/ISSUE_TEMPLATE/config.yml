@@ -7,8 +7,8 @@ contact_links:
   - name: Propose a new AVE record
     url: https://github.com/aveproject/ave
     about: >-
-      AVE is an independent project (aveproject/ave, aveproject.org@gmail.com). A new
-      class of agentic vulnerability starts as an AVE record there.
+      AVE is a separate project, also maintained by the founder of Bawbel (aveproject/ave,
+      aveproject.org@gmail.com). A new class of agentic vulnerability starts as an AVE record there.
   - name: Report a scanner detection problem
     url: https://github.com/bawbel/scanner/issues/new/choose
     about: >-

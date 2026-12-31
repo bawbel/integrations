@@ -601,7 +601,10 @@ bawbel scan ./skills/ --recursive
 
 - [bawbel.io](https://bawbel.io): web scanner, docs, enterprise
 - [bawbel-scanner](https://github.com/bawbel/scanner) - CLI scanner
-- [AVE](https://github.com/aveproject/ave) - AVE standard
+- [AVE](https://github.com/aveproject/ave): AVE is an open classification of agent attack behavior.
+  It was started by the founder of Bawbel, who
+  [still maintains it](https://github.com/aveproject/ave/blob/main/GOVERNANCE.md).
+  It has its own repository and rules, and any tool can use it.
 - [AVE records API](https://api.aveproject.org/records): AVE vulnerability records
 - [Docs](https://bawbel.io/docs)
 
